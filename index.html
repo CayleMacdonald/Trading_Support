@@ -103,7 +103,7 @@ html.mobile #side{position:absolute;right:52px;top:0;bottom:0;z-index:25;width:m
         <div class="text-sm text-zinc-400" id="pairName">EUR/USD</div>
         <div class="flex items-baseline gap-3">
           <span class="text-3xl font-semibold tracking-tight" id="price">–</span>
-          <span class="text-sm font-medium" id="chg">–</span><span id="srcTag" class="rounded-full border px-2 py-0.5 text-xs" style="border-color:var(--line);color:var(--mut)">connecting</span>
+          <span class="text-sm font-medium" id="chg">–</span><span id="srcTag" class="rounded-full border px-2 py-0.5 text-xs" style="border-color:var(--line);color:var(--mut)">connecting</span><span id="cd" class="rounded-full border px-2 py-0.5 text-xs tabular-nums" style="border-color:var(--line);color:var(--mut)" title="Live feed status and time until the current candle closes"><i id="cdDot" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--mut);margin-right:5px;vertical-align:middle"></i><span id="cdT">--:--</span></span>
         </div>
       </div>
       <div class="relative"><button id="pairBtn" aria-haspopup="true" aria-label="Choose currency pair" class="flex items-center gap-2 rounded-xl border px-3 py-2" style="background:var(--panel);border-color:var(--line);color:inherit"></button><div id="pairMenu" class="hidden absolute left-0 top-full z-40 mt-1 w-72 rounded-xl border p-1 shadow-lg sm:left-auto sm:right-0" style="background:var(--panel);border-color:var(--line)"></div></div>
@@ -255,46 +255,57 @@ let prov='binance',noBin=false;
 const cache=new Map();let seq=0;
 let lastRaw=null,rawH=null;
 const agg=(b,s)=>{const m=new Map();b.forEach(x=>{const t=Math.floor(x.time/s)*s,c=m.get(t);c?(c.high=Math.max(c.high,x.high),c.low=Math.min(c.low,x.low),c.close=x.close):m.set(t,{time:t,open:x.open,high:x.high,low:x.low,close:x.close})});return[...m.values()].sort((a,b)=>a.time-b.time)};
-async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
+async function getJSON(u,ms){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms||3500);try{const r=await fetch(u,{signal:c.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}catch(e){throw e.name==='AbortError'?new Error('Network timeout'):e}finally{clearTimeout(t)}}
+const firstOk=ps=>new Promise((res,rej)=>{let n=ps.length,er;ps.forEach(p=>p.then(res,e=>{er=e;if(--n===0)rej(er)}))});
+/* hedged request: start A now; if A is slow (>ms) or fails, start B too; first success wins */
+const hedge=(a,b,ms)=>new Promise((res,rej)=>{let started=false,fails=0,er;const bad=e=>{er=e;if(++fails>=2)rej(er);else go()},go=()=>{if(started)return;started=true;clearTimeout(t);b().then(res,bad)},t=setTimeout(go,ms);a().then(res,bad)});
 async function krk(pair,iv,limit){const j=await getJSON(KAPI+'OHLC?pair='+KR[pair]+'&interval='+KMIN[iv]);
   if(j.error&&j.error.length)throw new Error(j.error[0]);const rows=j.result[Object.keys(j.result).find(k=>k!=='last')];
   if(!rows||!rows.length)throw new Error('No Kraken data');return rows.map(k=>({time:+k[0],open:+k[1],high:+k[2],low:+k[3],close:+k[4]})).slice(-(limit||720))}
 async function klines(pair,iv,limit){
   if(prov!=='kraken'&&!noBin&&BIN[pair]){try{const q=`/api/v3/klines?symbol=${BIN[pair]}&interval=${iv}&limit=${limit}`;let j;
-    try{j=await getJSON(DV+q)}catch(e){j=await getJSON('https://api.binance.com'+q)}
+    j=await firstOk([getJSON(DV+q),getJSON('https://api.binance.com'+q)]);
     return j.map(k=>({time:Math.floor(k[0]/1000),open:+k[1],high:+k[2],low:+k[3],close:+k[4]}))}catch(e){if(!KR[pair])throw e}}
   return krk(pair,iv,limit)}
-async function kraken(pair,tf){const hb=await krk(pair,BI[tf],720);lastRaw=tf==='5H'?hb:null;return tf==='5H'?agg(hb,18000).slice(-TFS[tf][1]):hb.slice(-TFS[tf][1])}
+async function kraken(pair,tf){const hb=await krk(pair,BI[tf],720),out=tf==='5H'?agg(hb,18000).slice(-TFS[tf][1]):hb.slice(-TFS[tf][1]);out.raw=tf==='5H'?hb:null;return out}
 async function binance(pair,tf){
   const q=`/api/v3/klines?symbol=${BIN[pair]}&interval=${BI[tf]}&limit=${tf==='5H'?TFS[tf][1]*5+4:TFS[tf][1]}`;let j;
-  try{j=await getJSON('https://data-api.binance.vision'+q)}catch(e){j=await getJSON('https://api.binance.com'+q)}
-  const hb=j.map(k=>({time:Math.floor(k[0]/1000),open:+k[1],high:+k[2],low:+k[3],close:+k[4]}));lastRaw=tf==='5H'?hb:null;return tf==='5H'?agg(hb,18000).slice(-TFS[tf][1]):hb;
+  j=await firstOk([getJSON(DV+q),getJSON('https://api.binance.com'+q)]);
+  const hb=j.map(k=>({time:Math.floor(k[0]/1000),open:+k[1],high:+k[2],low:+k[3],close:+k[4]})),out=tf==='5H'?agg(hb,18000).slice(-TFS[tf][1]):hb;out.raw=tf==='5H'?hb:null;return out;
 }
 async function alpha(pair,tf,key){
   const [f,t]=pair.split('/'),iv=AVI[tf];
-  const j=await getJSON(`https://www.alphavantage.co/query?function=${iv?'FX_INTRADAY':'FX_DAILY'}&from_symbol=${f}&to_symbol=${t}${iv?'&interval='+iv:''}&outputsize=full&apikey=${encodeURIComponent(key)}`);
+  const j=await getJSON(`https://www.alphavantage.co/query?function=${iv?'FX_INTRADAY':'FX_DAILY'}&from_symbol=${f}&to_symbol=${t}${iv?'&interval='+iv:''}&outputsize=full&apikey=${encodeURIComponent(key)}`,10000);
   const k=Object.keys(j).find(x=>x.startsWith('Time Series'));
   if(!k)throw new Error(j.Note||j.Information||j['Error Message']||'No data returned');
   const ab=Object.entries(j[k]).map(([d,v])=>({time:Date.parse(d.replace(' ','T')+'Z')/1000,open:+v['1. open'],high:+v['2. high'],low:+v['3. low'],close:+v['4. close']})).sort((a,b)=>a.time-b.time);return (tf==='5H'?agg(ab,18000):ab).slice(-AVN[tf]);
 }
-async function fetchBars(pair,tf){
-  const key=$('key').value.trim(),bin=!!BIN[pair],id=[pair,tf,bin,noBin].join('|'),c=cache.get(id);
+const cid=(pair,tf)=>[pair,tf,!!BIN[pair],noBin].join('|');
+async function fetchBars(pair,tf,noAlpha){
+  const key=$('key').value.trim(),bin=!!BIN[pair],id=cid(pair,tf),c=cache.get(id);
   if(c&&Date.now()-c.t<(c.live?15000:300000))return c;
-  let bars=null,src='',raw=null;
-  if(bin&&!noBin){try{bars=await binance(pair,tf);src='Binance';raw=lastRaw}catch(e){bars=null}}
-  if(!bars&&KR[pair]){try{bars=await kraken(pair,tf);src='Kraken';raw=lastRaw}catch(e){bars=null}}
-  if(!bars&&!bin&&key){bars=await alpha(pair,tf,key);src='Alpha Vantage'}
-  if(!bars){if(!bin&&!key)throw new Error(pair+' needs a free Alpha Vantage key. Paste it above.');throw new Error('Binance and Kraken are both unreachable (network)')}
+  let bars=null,src='';
+  const B=()=>binance(pair,tf).then(x=>[x,'Binance']),K=()=>kraken(pair,tf).then(x=>[x,'Kraken']);
+  try{[bars,src]=bin&&!noBin?(KR[pair]?await hedge(B,K,900):await B()):(KR[pair]?await K():[null,'']) }catch(e){bars=null}
+  if(!bars&&!bin&&key&&!noAlpha){bars=await alpha(pair,tf,key);src='Alpha Vantage'}
+  if(!bars){if(!bin&&!key&&!KR[pair])throw new Error(pair+' needs a free Alpha Vantage key. Paste it above.');throw new Error('Binance and Kraken are both unreachable (network)')}
   if(bars.length<60)throw new Error('Not enough bars returned');
-  const r={bars,src,t:Date.now(),raw,live:src!=='Alpha Vantage'};cache.set(id,r);return r;
+  const r={bars,src,t:Date.now(),raw:bars.raw||null,live:src!=='Alpha Vantage'};cache.set(id,r);return r;
 }
+function showR(r){const st=$('status');
+  data=r.bars;rawH=r.raw?Object.fromEntries(r.raw.map(h=>[h.time,h])):null;st.style.color='var(--up)';const bn=r.live;prov=r.src==='Kraken'?'kraken':r.src==='Binance'?'binance':'alpha';st.textContent=(bn?'Live · ':'Delayed · ')+r.src+' · '+new Date(r.t).toLocaleTimeString()+(bn?'':' · press Refresh for the latest · history '+Math.round((r.bars[r.bars.length-1].time-r.bars[0].time)/86400)+' days');demoOff();sync(bn);setSrc(bn?r.src+' live':'Alpha Vantage delayed',0);if(bn&&ws&&ws.readyState===1)live('● Streaming · '+r.src+' · real time','var(--up)')}
+let pfDone='';
+function prefetch(){const k=state.tf;if(pfDone===k)return;pfDone=k;Object.keys(PAIRS).filter(p=>p!==state.pair&&(BIN[p]||KR[p])).forEach((p,i)=>setTimeout(()=>{if(!document.hidden)fetchBars(p,k,true).catch(()=>{})},700+i*600))}
 async function load(keep){
-  const my=++seq,st=$('status');
+  const my=++seq,st=$('status'),c0=cache.get(cid(state.pair,state.tf));let shown=null;
+  if(c0&&c0.live&&Date.now()-c0.t<600000){shown=c0;showR(c0);paint(keep)}   /* instant: show cached bars, refresh below */
   try{const r=await fetchBars(state.pair,state.tf);if(my!==seq)return;
-    data=r.bars;rawH=r.raw?Object.fromEntries(r.raw.map(h=>[h.time,h])):null;st.style.color='var(--up)';const bn=r.live;prov=r.src==='Kraken'?'kraken':r.src==='Binance'?'binance':'alpha';st.textContent=(bn?'Live · ':'Delayed · ')+r.src+' · '+new Date(r.t).toLocaleTimeString()+(bn?'':' · press Refresh for the latest · history '+Math.round((r.bars[r.bars.length-1].time-r.bars[0].time)/86400)+' days');demoOff();sync(bn);setSrc(bn?r.src+' live':'Alpha Vantage delayed',0);if(bn&&ws&&ws.readyState===1)live('● Streaming · '+r.src+' · real time','var(--up)')}
-  catch(e){if(my!==seq)return;data=gen(state.pair,state.tf);keep=false;prov='sim';unsub();setSrc('Simulated · do not trade',1);demoOn();
-    st.textContent=/claude/i.test(location.hostname)?'This is the claude.ai preview, which blocks live data. Download the file and open it from your computer for live prices. Showing simulated demo ticks, not real prices.':'Live data unavailable ('+(/fetch|network/i.test(e.message)?'Binance and Kraken are unreachable on this network, they may be blocked':e.message)+'). Showing simulated demo ticks, not real prices.';st.style.color='var(--down)'}
-  paint(keep);
+    if(r===shown){setTimeout(prefetch,800);return}
+    showR(r);setTimeout(prefetch,800)}
+  catch(e){if(my!==seq)return;if(shown){st.textContent='Showing last loaded data, refresh failed: '+e.message;st.style.color='var(--down)';return}
+    data=gen(state.pair,state.tf);keep=false;prov='sim';unsub();setSrc('Simulated · do not trade',1);demoOn();
+    st.textContent=/claude/i.test(location.hostname)?'This is the claude.ai preview, which blocks live data. Download the file and open it from your computer for live prices. Showing simulated demo ticks, not real prices.':'Live data unavailable ('+(/fetch|network|timeout/i.test(e.message)?'Binance and Kraken are unreachable on this network, they may be blocked':e.message)+'). Showing simulated demo ticks, not real prices.';st.style.color='var(--down)'}
+  paint(shown?true:keep);
 }
 
 
@@ -401,6 +412,12 @@ function wsOpen(k){
   w.onclose=()=>{if(subKey!==k)return;hi++;if(++wsFail>=4&&KR[state.pair]&&!noBin){noBin=true;wsFail=0;subKey='';cache.clear();load();return}live('Stream dropped, reconnecting… (Refresh loads the latest bars)','var(--down)');retry=Math.min(retry*2,8000);setTimeout(()=>{if(subKey===k)wsOpen(k)},retry)}}
 let lastMsg=0,retry=250;
 async function backfill(){try{(await klines(state.pair,BI[state.tf],state.tf==='5H'?6:3)).forEach(feed)}catch(e){}}
+/* candle-close countdown + live pulse (updates 4x a second, text only) */
+setInterval(()=>{if(document.hidden)return;const L=data[data.length-1],d=$('cdDot'),t=$('cdT');if(!L||!d||!t)return;
+  const left=Math.max(0,L.time+TFS[state.tf][0]-Math.floor(Date.now()/1000)),m=Math.floor(left/60),h=Math.floor(m/60),f=n=>String(n).padStart(2,'0');
+  t.textContent=state.tf==='1D'||state.tf==='1W'||state.tf==='1M'||state.tf==='3M'||state.tf==='1Y'?(left>=86400?Math.floor(left/86400)+'d '+f(h%24)+'h':f(h)+':'+f(m%60)+':'+f(left%60)):(h?f(h)+':':'')+f(m%60)+':'+f(left%60);
+  const live=ws&&ws.readyState===1&&(prov==='binance'||prov==='kraken'),age=performance.now()-lastMsg;
+  d.style.background=!live?'var(--mut)':age<3000?'var(--up)':'#d9a441';d.style.opacity=live&&age<3000&&Math.floor(Date.now()/500)%2?'.45':'1'},250);
 setInterval(()=>{if(document.hidden||!ws||ws.readyState!==1||prov==='alpha'||prov==='sim')return;if(performance.now()-lastMsg>6000){try{ws.close()}catch(e){}}},2000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(prov==='binance'||prov==='kraken')){if(!ws||ws.readyState!==1){retry=250;if(ws){ws.onclose=null;try{ws.close()}catch(e){}}ws=null;const k=subKey;if(k)wsOpen(k)}else backfill()}});
 function applyBar(b){
@@ -565,7 +582,7 @@ mainC.timeScale().subscribeVisibleLogicalRangeChange(async r=>{
     if(my!==seq||!j.length)return;const cut=Date.now()/1000-183*86400;
     const add=j.map(k=>({time:Math.floor(k[0]/1000),open:+k[1],high:+k[2],low:+k[3],close:+k[4]})).filter(b=>b.time>=cut&&b.time<data[0].time);
     if(!add.length)return;const vr=mainC.timeScale().getVisibleLogicalRange();data=add.concat(data);
-    const c=cache.get([state.pair,state.tf,true].join('|'));if(c)c.bars=data;
+    const c=cache.get(cid(state.pair,state.tf));if(c)c.bars=data;
     paint(true);if(vr)mainC.timeScale().setVisibleLogicalRange({from:vr.from+add.length,to:vr.to+add.length})}
   catch(e){}finally{older=false}});
 
