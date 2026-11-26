@@ -55,6 +55,13 @@ input:focus,button:focus-visible{outline:2px solid var(--gold);outline-offset:1p
 const $=id=>document.getElementById(id),C=window.GDFX||{},ok=!!(C.url&&C.anonKey&&!/YOUR_/.test(C.url+C.anonKey));
 const sb=ok?supabase.createClient(C.url,C.anonKey):null;
 const nextUrl=(()=>{const n=new URLSearchParams(location.search).get('next')||'';return /^[\w.-]+\.html?$/.test(n)?n:'index.html'})();
+const friendly=e=>{const m=(e&&e.message)||'',c=e&&e.status;
+  if(c===429||/rate limit|too many|security purposes/i.test(m))return'Too many attempts right now. Please wait a few minutes and try again.';
+  if(/already registered|already been registered/i.test(m))return'That email already has an account. Sign in instead, or use Forgot password.';
+  if(/failed to fetch|network/i.test(m))return'Cannot reach the sign-in service. Check your connection and try again.';
+  if(/password.*(weak|short|least)/i.test(m))return'Choose a stronger password (at least 8 characters).';
+  return m||'Something went wrong. Please try again.'};
+const saveCred=async(id,pw)=>{try{if(window.PasswordCredential&&navigator.credentials&&navigator.credentials.store)await navigator.credentials.store(new PasswordCredential({id,password:pw,name:id}))}catch(e){}};
 const msg=(t,k)=>{$('msg').textContent=t||'';$('msg').className=k||''},sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const FORMS={in:'fIn',up:'fUp',fg:'fFg',rs:'fRs'};
 function show(m){Object.entries(FORMS).forEach(([k,id])=>$(id).classList.toggle('on',k===m));
@@ -63,17 +70,20 @@ function show(m){Object.entries(FORMS).forEach(([k,id])=>$(id).classList.toggle(
 $('tIn').onclick=()=>show('in');$('tUp').onclick=()=>show('up');$('toForgot').onclick=()=>show('fg');$('toIn').onclick=()=>show('in');
 document.querySelectorAll('[data-show]').forEach(b=>b.onclick=()=>{const i=$(b.dataset.show),h=i.type==='password';i.type=h?'text':'password';b.textContent=h?'Hide':'Show'});
 async function run(f,fn){f.onsubmit=async e=>{e.preventDefault();if(!ok){msg('Sign-in is not set up yet. Add your Supabase URL and anon key to auth-config.js.','err');return}
-  const b=f.querySelector('.go');b.disabled=true;try{await fn()}catch(err){msg(err.message||'Something went wrong. Please try again.','err');await sleep(800)}finally{b.disabled=false}}}
+  const b=f.querySelector('.go');b.disabled=true;try{await fn()}catch(err){msg(friendly(err),'err');await sleep(800)}finally{b.disabled=false}}}
 run($('fIn'),async()=>{const u=$('siU').value.trim();let email=u;
   try{if(!u.includes('@')){const{data,error}=await sb.rpc('email_for_username',{u});if(error||!data)throw 0;email=data}
-    const{error}=await sb.auth.signInWithPassword({email,password:$('siP').value});if(error)throw error;location.replace(nextUrl)}
-  catch(e){throw new Error(e&&/confirm/i.test(e.message||'')?'Please confirm your email first, then sign in.':'Incorrect username or password.')}});
+    const{error}=await sb.auth.signInWithPassword({email,password:$('siP').value});if(error)throw error;await saveCred(u,$('siP').value);await sleep(250);location.replace(nextUrl)}
+  catch(e){throw (e&&(e.status===429||/rate limit|failed to fetch/i.test(e.message||'')))?e:new Error(e&&/confirm/i.test(e.message||'')?'Please confirm your email first, then sign in.':'Incorrect username or password.')}});
 run($('fUp'),async()=>{const u=$('suU').value.trim().toLowerCase(),em=$('suE').value.trim(),p=$('suP').value;
   if(!/^[a-z0-9_]{3,20}$/.test(u))throw new Error('Username must be 3 to 20 letters, numbers or underscores.');
   if(p!==$('suC').value)throw new Error('The passwords do not match.');
   const{data:taken}=await sb.rpc('username_taken',{u});if(taken)throw new Error('That username is taken. Try another.');
   const{data,error}=await sb.auth.signUp({email:em,password:p,options:{data:{username:u},emailRedirectTo:location.origin+location.pathname}});if(error)throw error;
-  if(data.session)location.replace(nextUrl);else{show('in');msg('Account created. Check your email to confirm it, then sign in.','ok')}});
+  if(data.user&&data.user.identities&&data.user.identities.length===0)throw new Error('That email already has an account. Sign in instead, or use Forgot password.');
+  const confirmNeeded=!data.session;if(data.session)await sb.auth.signOut();
+  show('in');$('siU').value=u;$('siP').value='';$('fUp').reset();
+  msg(confirmNeeded?'Account created. We emailed you a confirmation link. Open it, then sign in here.':'Account created. Sign in with your new details to continue.','ok');$('siP').focus()});
 run($('fFg'),async()=>{const{error}=await sb.auth.resetPasswordForEmail($('fgE').value.trim(),{redirectTo:location.origin+location.pathname});if(error)throw error;msg('If an account exists for that email, a reset link is on its way.','ok')});
 run($('fRs'),async()=>{const{error}=await sb.auth.updateUser({password:$('rsP').value});if(error)throw error;msg('Password updated. Opening your dashboard...','ok');await sleep(900);location.replace(nextUrl)});
 if(ok){sb.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY')show('rs')});

@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="preconnect" href="https://data-api.binance.vision" crossorigin><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://data-api.binance.vision" crossorigin><link rel="preconnect" href="https://api.kraken.com" crossorigin><link rel="preconnect" href="wss://ws.kraken.com" crossorigin><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <script src="auth-config.js" onerror="window.GDFX=null"></script>
 <script>(function(){const c=window.GDFX;if(!c||!c.url||/YOUR_/.test(c.url+c.anonKey))return;
  document.documentElement.style.visibility='hidden';const go=()=>location.replace('login.html?next='+encodeURIComponent((location.pathname.split('/').pop()||'index.html')));
@@ -248,10 +248,23 @@ rsiC.subscribeCrosshairMove(p=>{
 const BIN={'EUR/USD':'EURUSDT','GBP/USD':'GBPUSDT','XAU/USD':'PAXGUSDT'};
 const BI={'5min':'5m','1H':'1h','5H':'1h','1D':'15m','1W':'1h','1M':'4h','3M':'1d','1Y':'1d'};
 const AVI={'5min':'5min','1H':'60min','5H':'60min','1D':'15min','1W':'60min'},AVN={'5min':144,'1H':120,'5H':120,'1D':96,'1W':168,'1M':60,'3M':90,'1Y':365};
+/* Providers: Binance (crypto-quoted proxies) -> Kraken (real EUR/USD, GBP/USD, USD/JPY spot, PAXG gold) -> Alpha Vantage (delayed). */
+const KR={'EUR/USD':'EURUSD','GBP/USD':'GBPUSD','USD/JPY':'USDJPY','XAU/USD':'PAXGUSD'},KW={'EUR/USD':'EUR/USD','GBP/USD':'GBP/USD','USD/JPY':'USD/JPY','XAU/USD':'PAXG/USD'};
+const KMIN={'5m':5,'15m':15,'30m':30,'1h':60,'4h':240,'1d':1440},DV='https://data-api.binance.vision',KAPI='https://api.kraken.com/0/public/';
+let prov='binance',noBin=false;
 const cache=new Map();let seq=0;
 let lastRaw=null,rawH=null;
 const agg=(b,s)=>{const m=new Map();b.forEach(x=>{const t=Math.floor(x.time/s)*s,c=m.get(t);c?(c.high=Math.max(c.high,x.high),c.low=Math.min(c.low,x.low),c.close=x.close):m.set(t,{time:t,open:x.open,high:x.high,low:x.low,close:x.close})});return[...m.values()].sort((a,b)=>a.time-b.time)};
 async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
+async function krk(pair,iv,limit){const j=await getJSON(KAPI+'OHLC?pair='+KR[pair]+'&interval='+KMIN[iv]);
+  if(j.error&&j.error.length)throw new Error(j.error[0]);const rows=j.result[Object.keys(j.result).find(k=>k!=='last')];
+  if(!rows||!rows.length)throw new Error('No Kraken data');return rows.map(k=>({time:+k[0],open:+k[1],high:+k[2],low:+k[3],close:+k[4]})).slice(-(limit||720))}
+async function klines(pair,iv,limit){
+  if(prov!=='kraken'&&!noBin&&BIN[pair]){try{const q=`/api/v3/klines?symbol=${BIN[pair]}&interval=${iv}&limit=${limit}`;let j;
+    try{j=await getJSON(DV+q)}catch(e){j=await getJSON('https://api.binance.com'+q)}
+    return j.map(k=>({time:Math.floor(k[0]/1000),open:+k[1],high:+k[2],low:+k[3],close:+k[4]}))}catch(e){if(!KR[pair])throw e}}
+  return krk(pair,iv,limit)}
+async function kraken(pair,tf){const hb=await krk(pair,BI[tf],720);lastRaw=tf==='5H'?hb:null;return tf==='5H'?agg(hb,18000).slice(-TFS[tf][1]):hb.slice(-TFS[tf][1])}
 async function binance(pair,tf){
   const q=`/api/v3/klines?symbol=${BIN[pair]}&interval=${BI[tf]}&limit=${tf==='5H'?TFS[tf][1]*5+4:TFS[tf][1]}`;let j;
   try{j=await getJSON('https://data-api.binance.vision'+q)}catch(e){j=await getJSON('https://api.binance.com'+q)}
@@ -265,19 +278,22 @@ async function alpha(pair,tf,key){
   const ab=Object.entries(j[k]).map(([d,v])=>({time:Date.parse(d.replace(' ','T')+'Z')/1000,open:+v['1. open'],high:+v['2. high'],low:+v['3. low'],close:+v['4. close']})).sort((a,b)=>a.time-b.time);return (tf==='5H'?agg(ab,18000):ab).slice(-AVN[tf]);
 }
 async function fetchBars(pair,tf){
-  const key=$('key').value.trim(),bin=!!BIN[pair],id=[pair,tf,bin].join('|'),c=cache.get(id);
-  if(c&&Date.now()-c.t<(bin?15000:300000))return c;
-  if(!bin&&!key)throw new Error(pair+' needs a free Alpha Vantage key. Paste it above.');
-  const bars=bin?await binance(pair,tf):await alpha(pair,tf,key);
+  const key=$('key').value.trim(),bin=!!BIN[pair],id=[pair,tf,bin,noBin].join('|'),c=cache.get(id);
+  if(c&&Date.now()-c.t<(c.live?15000:300000))return c;
+  let bars=null,src='',raw=null;
+  if(bin&&!noBin){try{bars=await binance(pair,tf);src='Binance';raw=lastRaw}catch(e){bars=null}}
+  if(!bars&&KR[pair]){try{bars=await kraken(pair,tf);src='Kraken';raw=lastRaw}catch(e){bars=null}}
+  if(!bars&&!bin&&key){bars=await alpha(pair,tf,key);src='Alpha Vantage'}
+  if(!bars){if(!bin&&!key)throw new Error(pair+' needs a free Alpha Vantage key. Paste it above.');throw new Error('Binance and Kraken are both unreachable (network)')}
   if(bars.length<60)throw new Error('Not enough bars returned');
-  const r={bars,src:bin?'Binance':'Alpha Vantage',t:Date.now(),raw:bin?lastRaw:null};cache.set(id,r);return r;
+  const r={bars,src,t:Date.now(),raw,live:src!=='Alpha Vantage'};cache.set(id,r);return r;
 }
 async function load(keep){
   const my=++seq,st=$('status');
   try{const r=await fetchBars(state.pair,state.tf);if(my!==seq)return;
-    data=r.bars;rawH=r.raw?Object.fromEntries(r.raw.map(h=>[h.time,h])):null;st.style.color='var(--up)';const bn=r.src==='Binance';st.textContent=(bn?'Live · ':'Delayed · ')+r.src+' · '+new Date(r.t).toLocaleTimeString()+(bn?'':' · press Refresh for the latest · history '+Math.round((r.bars[r.bars.length-1].time-r.bars[0].time)/86400)+' days');demoOff();sync(bn);setSrc(bn?'Binance live':'Alpha Vantage delayed',0);if(bn&&ws&&ws.readyState===1)live('● Streaming · Binance · real time','var(--up)')}
-  catch(e){if(my!==seq)return;data=gen(state.pair,state.tf);keep=false;unsub();setSrc('Simulated · do not trade',1);demoOn();
-    st.textContent=/claude/i.test(location.hostname)?'This is the claude.ai preview, which blocks live data. Download the file and open it from your computer for live prices. Showing simulated demo ticks, not real prices.':'Live data unavailable ('+(/fetch|network/i.test(e.message)?'Binance is unreachable on this network, it may be blocked':e.message)+'). Showing simulated demo ticks, not real prices.';st.style.color='var(--down)'}
+    data=r.bars;rawH=r.raw?Object.fromEntries(r.raw.map(h=>[h.time,h])):null;st.style.color='var(--up)';const bn=r.live;prov=r.src==='Kraken'?'kraken':r.src==='Binance'?'binance':'alpha';st.textContent=(bn?'Live · ':'Delayed · ')+r.src+' · '+new Date(r.t).toLocaleTimeString()+(bn?'':' · press Refresh for the latest · history '+Math.round((r.bars[r.bars.length-1].time-r.bars[0].time)/86400)+' days');demoOff();sync(bn);setSrc(bn?r.src+' live':'Alpha Vantage delayed',0);if(bn&&ws&&ws.readyState===1)live('● Streaming · '+r.src+' · real time','var(--up)')}
+  catch(e){if(my!==seq)return;data=gen(state.pair,state.tf);keep=false;prov='sim';unsub();setSrc('Simulated · do not trade',1);demoOn();
+    st.textContent=/claude/i.test(location.hostname)?'This is the claude.ai preview, which blocks live data. Download the file and open it from your computer for live prices. Showing simulated demo ticks, not real prices.':'Live data unavailable ('+(/fetch|network/i.test(e.message)?'Binance and Kraken are unreachable on this network, they may be blocked':e.message)+'). Showing simulated demo ticks, not real prices.';st.style.color='var(--down)'}
   paint(keep);
 }
 
@@ -363,18 +379,30 @@ function runAIEngine(d,s2,s5,bb,rs){
 let ws=null,subKey='',hi=0,pend=0;const WSH=['wss://stream.binance.com:9443','wss://data-stream.binance.vision'];
 const live=(t,c)=>{const s=$('status');s.textContent=t;s.style.color=c};
 function unsub(){subKey='';if(ws){ws.onclose=null;ws.close();ws=null}}
-function sync(on){if(!on){unsub();return}const k=state.pair+'|'+state.tf;if(k===subKey&&ws)return;unsub();subKey=k;wsOpen(k)}
+function sync(on){if(!on){unsub();return}const k=state.pair+'|'+state.tf+'|'+prov;if(k===subKey&&ws)return;unsub();subKey=k;wsOpen(k)}
+function wsOpenK(k){
+  const w=new WebSocket('wss://ws.kraken.com/v2'),sy=[KW[state.pair]],ivm=KMIN[BI[state.tf]];ws=w;
+  w.onopen=()=>{retry=250;lastMsg=performance.now();backfill();
+    w.send(JSON.stringify({method:'subscribe',params:{channel:'trade',symbol:sy,snapshot:false}}));
+    w.send(JSON.stringify({method:'subscribe',params:{channel:'ohlc',symbol:sy,interval:ivm}}));
+    live('● Streaming · Kraken · real time','var(--up)')};
+  w.onmessage=e=>{lastMsg=performance.now();let m;try{m=JSON.parse(e.data)}catch(x){return}
+    if(m.channel==='trade'&&m.data){m.data.forEach(t=>tick(+t.price))}
+    else if(m.channel==='ohlc'&&m.data){m.data.forEach(x=>{const t=Math.floor(Date.parse(x.interval_begin)/1000);if(t)feed({time:t,open:+x.open,high:+x.high,low:+x.low,close:+x.close})})}};
+  w.onclose=()=>{if(subKey!==k)return;live('Stream dropped, reconnecting…','var(--down)');retry=Math.min(retry*2,8000);setTimeout(()=>{if(subKey===k)wsOpen(k)},retry)}}
+let wsFail=0;
 function wsOpen(k){
+  if(prov==='kraken')return wsOpenK(k);
   const w=new WebSocket(`${WSH[hi%2]}/stream?streams=${BIN[state.pair].toLowerCase()}@kline_${BI[state.tf]}/${BIN[state.pair].toLowerCase()}@aggTrade`);ws=w;
-  w.onopen=()=>{retry=250;lastMsg=performance.now();backfill();live('● Streaming · Binance · real time','var(--up)')};
+  w.onopen=()=>{wsFail=0;retry=250;lastMsg=performance.now();backfill();live('● Streaming · Binance · real time','var(--up)')};
   w.onmessage=e=>{lastMsg=performance.now();const m=JSON.parse(e.data),d=m.data||m;
     if(d.e==='aggTrade'){tick(+d.p);return}
     const x=d.k;if(x)feed({time:Math.floor(x.t/1000),open:+x.o,high:+x.h,low:+x.l,close:+x.c})};
-  w.onclose=()=>{if(subKey!==k)return;hi++;live('Stream dropped, reconnecting… (Refresh loads the latest bars)','var(--down)');retry=Math.min(retry*2,8000);setTimeout(()=>{if(subKey===k)wsOpen(k)},retry)}}
+  w.onclose=()=>{if(subKey!==k)return;hi++;if(++wsFail>=4&&KR[state.pair]&&!noBin){noBin=true;wsFail=0;subKey='';cache.clear();load();return}live('Stream dropped, reconnecting… (Refresh loads the latest bars)','var(--down)');retry=Math.min(retry*2,8000);setTimeout(()=>{if(subKey===k)wsOpen(k)},retry)}}
 let lastMsg=0,retry=250;
-async function backfill(){try{const q=`/api/v3/klines?symbol=${BIN[state.pair]}&interval=${BI[state.tf]}&limit=${state.tf==='5H'?6:3}`;let j;try{j=await getJSON('https://data-api.binance.vision'+q)}catch(e){j=await getJSON('https://api.binance.com'+q)}j.forEach(k=>feed({time:Math.floor(k[0]/1000),open:+k[1],high:+k[2],low:+k[3],close:+k[4]}))}catch(e){}}
-setInterval(()=>{if(document.hidden||!ws||ws.readyState!==1||!BIN[state.pair])return;if(performance.now()-lastMsg>6000){try{ws.close()}catch(e){}}},2000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&BIN[state.pair]){if(!ws||ws.readyState!==1){retry=250;if(ws){ws.onclose=null;try{ws.close()}catch(e){}}ws=null;const k=subKey;if(k)wsOpen(k)}else backfill()}});
+async function backfill(){try{(await klines(state.pair,BI[state.tf],state.tf==='5H'?6:3)).forEach(feed)}catch(e){}}
+setInterval(()=>{if(document.hidden||!ws||ws.readyState!==1||prov==='alpha'||prov==='sim')return;if(performance.now()-lastMsg>6000){try{ws.close()}catch(e){}}},2000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(prov==='binance'||prov==='kraken')){if(!ws||ws.readyState!==1){retry=250;if(ws){ws.onclose=null;try{ws.close()}catch(e){}}ws=null;const k=subKey;if(k)wsOpen(k)}else backfill()}});
 function applyBar(b){
   const L=data[data.length-1];if(!L||b.time<L.time)return;
   if(b.time===L.time)data[data.length-1]=b;else data.push(b);
@@ -482,9 +510,11 @@ const PIP={'EUR/USD':.0001,'GBP/USD':.0001,'USD/JPY':.01,'XAU/USD':.1}; // chang
 const SESS=[['Asia',0,9,'#7c8cf5'],['London',7,16,'#e9a14a'],['New York',12,21,'#4fb8a8']]; // UTC, shifts with daylight saving
 const tk={};let autoL=[],sessL=[],evs=[],trS=0,lastV='',lastSc=0,snap=null,older=false,lastHr='',lastEv={},notif=false,mlog={};
 try{mlog=JSON.parse(localStorage.getItem('fxlog'))||{}}catch(e){}
-async function pollTabs(){if(document.hidden)return;
-  try{const j=await getJSON('https://data-api.binance.vision/api/v3/ticker/24hr?symbols=['+Object.values(BIN).map(x=>`"${x}"`).join(',')+']');
-    j.forEach(x=>{const p=Object.keys(BIN).find(k=>BIN[k]===x.symbol);tk[p]={p:+x.lastPrice,chg:+x.priceChange,pct:+x.priceChangePercent}})}catch(e){}
+async function pollTabs(){if(document.hidden)return;let ok=false;
+  if(!noBin){try{const j=await getJSON(DV+'/api/v3/ticker/24hr?symbols=['+Object.values(BIN).map(x=>`"${x}"`).join(',')+']');
+    j.forEach(x=>{const p=Object.keys(BIN).find(k=>BIN[k]===x.symbol);tk[p]={p:+x.lastPrice,chg:+x.priceChange,pct:+x.priceChangePercent}});ok=true}catch(e){}}
+  await Promise.all(Object.keys(KR).filter(p=>!(ok&&BIN[p])).map(async p=>{try{const j=await getJSON(KAPI+'Ticker?pair='+KR[p]),o=Object.values(j.result)[0],l=+o.c[0],op=+o.o;
+    if(l>0&&op>0)tk[p]={p:l,chg:l-op,pct:(l/op-1)*100}}catch(e){}}));
   drawTabs()}
 const pairInfo=p=>{const t=tk[p],up=t&&t.chg>=0;return t?`<span class="font-medium">${t.p.toFixed(PAIRS[p].d)}</span> <span class="${up?'up':'down'}">${up?'▲':'▼'} ${(Math.abs(t.chg)/PIP[p]).toFixed(1)} pips · ${up?'+':''}${t.pct.toFixed(2)}%</span>`:'<span style="color:var(--mut)">–</span>'};
 function drawTabs(){
@@ -528,7 +558,7 @@ function addLog(){
   mlog[p]=[txt].concat(mlog[p]||[]).slice(0,24);try{localStorage.setItem('fxlog',JSON.stringify(mlog))}catch(x){}
   if(notif&&window.Notification&&Notification.permission==='granted')new Notification('FX Lens',{body:txt});mktRender()}
 mainC.timeScale().subscribeVisibleLogicalRangeChange(async r=>{
-  if(!r||r.from>15||older||!data.length||!BIN[state.pair]||state.tf==='5H'||data.length>=5000||data[0].time<Date.now()/1000-183*86400)return;
+  if(!r||r.from>15||older||!data.length||!BIN[state.pair]||prov!=='binance'||state.tf==='5H'||data.length>=5000||data[0].time<Date.now()/1000-183*86400)return;
   older=true;const my=seq;
   try{const q=`/api/v3/klines?symbol=${BIN[state.pair]}&interval=${BI[state.tf]}&limit=1000&endTime=${data[0].time*1000-1}`;let j;
     try{j=await getJSON('https://data-api.binance.vision'+q)}catch(e){j=await getJSON('https://api.binance.com'+q)}
@@ -580,16 +610,14 @@ function demoOn(){demoOff();demoT=setInterval(()=>{const L=data[data.length-1];i
 
 /* ---------- live feel: tick flash, timestamp, polling fallback ---------- */
 let lastPx=0,pollT=null;
-function tickFx(p){const e=$('price');if(lastPx&&p!==lastPx){e.style.color=p>lastPx?'var(--up)':'var(--down)';setTimeout(()=>{e.style.color=''},450)}lastPx=p;if(!demoT)setSrc('Binance live · '+new Date().toLocaleTimeString(),0)}
+function tickFx(p){const e=$('price');if(lastPx&&p!==lastPx){e.style.color=p>lastPx?'var(--up)':'var(--down)';setTimeout(()=>{e.style.color=''},450)}lastPx=p;if(!demoT)setSrc((prov==='kraken'?'Kraken':'Binance')+' live · '+new Date().toLocaleTimeString(),0)}
 function feed(b){
   if(state.tf==='5H'){if(!rawH)return;rawH[b.time]=b;const bk=Math.floor(b.time/18000)*18000,hs=Object.values(rawH).filter(h=>Math.floor(h.time/18000)*18000===bk).sort((p,q)=>p.time-q.time);
     b={time:bk,open:hs[0].open,high:Math.max(...hs.map(h=>h.high)),low:Math.min(...hs.map(h=>h.low)),close:hs[hs.length-1].close}}
   applyBar(b)}
 function startPoll(){if(pollT)return;pollT=setInterval(async()=>{
-  if(document.hidden||!subKey||!BIN[state.pair]||(ws&&ws.readyState===1))return;
-  try{const q=`/api/v3/klines?symbol=${BIN[state.pair]}&interval=${BI[state.tf]}&limit=${state.tf==='5H'?6:2}`;let j;
-    try{j=await getJSON('https://data-api.binance.vision'+q)}catch(e){j=await getJSON('https://api.binance.com'+q)}
-    j.forEach(k=>feed({time:Math.floor(k[0]/1000),open:+k[1],high:+k[2],low:+k[3],close:+k[4]}));
+  if(document.hidden||!subKey||prov==='alpha'||prov==='sim'||!(BIN[state.pair]||KR[state.pair])||(ws&&ws.readyState===1))return;
+  try{(await klines(state.pair,BI[state.tf],state.tf==='5H'?6:2)).forEach(feed);
     live('● Live · refreshing every 1 s (stream unavailable)','var(--up)')}
   catch(e){live('Live data unreachable. Check your connection, then press Refresh.','var(--down)')}},1000)}
 
@@ -631,16 +659,15 @@ function sessLevels(d){
 // multi-timeframe bias: last candle versus its open and the 50 EMA. DXY is not available, so the USD column is the inverse of EUR/USD (GBP/USD when EUR/USD is selected)
 const BTF=[['5m','5m'],['15m','15m'],['30m','30m'],['1H','1h'],['4H','4h'],['1D','1d']];let biasKey='';
 const emaNum=(a,n)=>{const k=2/(n+1);let e=a[0];for(let i=1;i<a.length;i++)e=a[i]*k+e*(1-k);return e};
-const biasFor=sym=>Promise.all(BTF.map(async([,iv])=>{const q=`/api/v3/klines?symbol=${sym}&interval=${iv}&limit=100`;let j;
-  try{j=await getJSON('https://data-api.binance.vision'+q)}catch(e){j=await getJSON('https://api.binance.com'+q)}
-  const c=j.map(k=>+k[4]),o=+j[j.length-1][1],l=c[c.length-1],sc=(l>o?1:-1)+(l>emaNum(c,50)?1:-1);return sc>=1?1:sc<=-1?-1:0}));
+const biasFor=pair=>Promise.all(BTF.map(async([,iv])=>{const j=await klines(pair,iv,100);
+  const c=j.map(k=>k.close),o=j[j.length-1].open,l=c[c.length-1],sc=(l>o?1:-1)+(l>emaNum(c,50)?1:-1);return sc>=1?1:sc<=-1?-1:0}));
 async function refreshBias(){
   const b=$('biasBody'),p=state.pair;biasKey=p;
-  if(!BIN[p]){b.innerHTML='<span class="text-zinc-400">Needs a live Binance feed, so it is not available for '+p+'.</span>';return}
+  if(!BIN[p]&&!KR[p]){b.innerHTML='<span class="text-zinc-400">Needs a live feed, so it is not available for '+p+'.</span>';return}
   b.innerHTML='<span class="text-zinc-400">Loading…</span>';
-  try{const alt=p==='EUR/USD'?'GBP/USD':'EUR/USD',[g,u]=await Promise.all([biasFor(BIN[p]),biasFor(BIN[alt])]);if(biasKey!==p)return;const d=u.map(v=>-v),W=['BEAR','NEUT','BULL'],cl=v=>v>0?'up':v<0?'down':'text-zinc-300',al=(g[3]===1&&d[3]===-1)||(g[3]===-1&&d[3]===1);
+  try{const alt=p==='EUR/USD'?'GBP/USD':'EUR/USD',[g,u]=await Promise.all([biasFor(p),biasFor(alt)]);if(biasKey!==p)return;const d=u.map(v=>-v),W=['BEAR','NEUT','BULL'],cl=v=>v>0?'up':v<0?'down':'text-zinc-300',al=(g[3]===1&&d[3]===-1)||(g[3]===-1&&d[3]===1);
     b.innerHTML=`<div class="grid grid-cols-3 gap-y-1"><b class="text-zinc-400">TF</b><b class="text-zinc-400">${p}</b><b class="text-zinc-400">USD proxy</b>${BTF.map(([n],i)=>`<span>${n}</span><span class="font-medium ${cl(g[i])}">${W[g[i]+1]}</span><span class="font-medium ${cl(d[i])}">${W[d[i]+1]}</span>`).join('')}</div><p class="mt-2">1H correlation: <b class="${al?'up':'text-zinc-300'}">${al?'✔ ALIGNED':'✘ MIXED'}</b></p><p class="mt-1 text-zinc-400">DXY is not available here. The USD column is the inverse of ${alt}.</p>`}
-  catch(e){b.innerHTML='<span class="down">Could not load bias data. Binance may be unreachable.</span>'}}
+  catch(e){b.innerHTML='<span class="down">Could not load bias data. Live feeds may be unreachable.</span>'}}
 const biasTick=()=>{const d=$('dBias');if(d&&d.open&&biasKey!==state.pair)refreshBias()};
 
 const vLabel=v=>({'STRONG BUY':'Strong bullish setup','BUY':'Bullish setup','SELL':'Bearish setup','HOLD':'No setup'})[v]||v;
@@ -672,7 +699,7 @@ function paint(keep){
   el.textContent=`${upT?'+':''}${(last.close-first.open).toFixed(P.d)} (${upT?'+':''}${chg.toFixed(2)}%) · ${TFS[state.tf][2]}`;
   lv=sr(data);drawSR();insights(data,s2,s5,bb,rs,chg);runAIEngine(data,s2,s5,bb,rs);analyzeDraws();
   pver++;autoL=state.ind.auto?autoLines(data):[];sessL=state.ind.sess?sessLevels(data):[];hhL=state.ind.hhll?hhll(data,CFG.pivot):[];maPaint(data);{const st=structure(data);evs=st.ev;trS=st.tr}snap={r:rs[rs.length-1].value,e9:e9d[e9d.length-1].value,px:last.close};
-  if(!BIN[state.pair]){const ref=data.find(b=>b.time>=last.time-86400)||data[0];tk[state.pair]={p:last.close,chg:last.close-ref.open,pct:(last.close/ref.open-1)*100}}
+  if(prov==='alpha'){const ref=data.find(b=>b.time>=last.time-86400)||data[0];tk[state.pair]={p:last.close,chg:last.close-ref.open,pct:(last.close/ref.open-1)*100}}
   drawAlerts();if(!$('mkt').classList.contains('hidden'))mktRender();
   drawControls();
 }
@@ -712,7 +739,7 @@ document.addEventListener('click',e=>{
   if(d.pair){state.pair=d.pair;sel=null}else if(d.tf){state.tf=d.tf;sel=null}else if(d.type)state.type=d.type;else if(d.ind)state.ind[d.ind]^=1;else if(d.tool){tool=tool===d.tool?null:d.tool;first=null;drawBar();return}else if(d.act){if(d.act==='undo')(draws[key()]||[]).pop();else if(d.act==='delsel'){const L=draws[key()]||[];if(L[sel])L.splice(sel,1);sel=null}else if(d.act==='clearall'){if(Object.values(draws).some(l=>l.length)&&!confirm('Remove all drawings on every pair and timeframe, and reset the chart view?'))return;for(const k in draws)delete draws[k];tool=null;first=null;sel=null;drag=null;drawBar();mainC.priceScale('right').applyOptions({autoScale:true});mainC.timeScale().fitContent()}else draws[key()]=[];analyzeDraws();return}else if(d.del!==undefined){(draws[key()]||[]).splice(+d.del,1);sel=null;analyzeDraws();return}else if(d.selx!==undefined){sel=+d.selx;analyzeDraws();return}else return;
   load();
 });
-pollTabs();setInterval(pollTabs,5000);
+pollTabs();setInterval(pollTabs,3000);
 try{$('key').value=localStorage.getItem('avkey')||''}catch(e){}
 $('key').addEventListener('change',()=>{try{localStorage.setItem('avkey',$('key').value.trim())}catch(e){}cache.clear();load()});
 $('refresh').addEventListener('click',()=>{cache.clear();load(true)});
@@ -792,6 +819,7 @@ $('netTest').addEventListener('click',async()=>{
   L.push([!cl,'Page: '+location.protocol+'//'+(location.hostname||'local file')+(cl?' (the claude.ai preview blocks live data, open the downloaded file)':'')]);show();
   try{const r=await fetch('https://data-api.binance.vision/api/v3/ping');L.push([r.ok,'Binance REST ping: HTTP '+r.status])}catch(e){L.push([false,'Binance REST ping: '+e.message])}show();
   try{const sym=BIN[state.pair]||'EURUSDT',r=await fetch('https://data-api.binance.vision/api/v3/klines?symbol='+sym+'&interval=1m&limit=2'),j=await r.json();L.push([Array.isArray(j)&&j.length>0,'Candles for '+sym+': '+(Array.isArray(j)?j.length+' received':JSON.stringify(j).slice(0,80))])}catch(e){L.push([false,'Candles: '+e.message])}show();
+  try{const r=await fetch(KAPI+'Time'),j=await r.json();L.push([r.ok&&!(j.error&&j.error.length),'Kraken REST: HTTP '+r.status])}catch(e){L.push([false,'Kraken REST: '+e.message])}show();
   for(const h of WSH){const ok=await new Promise(res=>{let w;const t=setTimeout(()=>{try{w.close()}catch(e){}res('timed out after 5 s')},5000);try{w=new WebSocket(h+'/ws/btcusdt@trade');w.onopen=()=>{clearTimeout(t);w.close();res(true)};w.onerror=()=>{clearTimeout(t);res('blocked or refused')}}catch(e){clearTimeout(t);res(e.message)}});
     L.push([ok===true,'Live stream '+h.replace('wss://','')+': '+(ok===true?'connected':ok)]);show()}});
 const openLegal=()=>$('legal').classList.remove('hidden');
