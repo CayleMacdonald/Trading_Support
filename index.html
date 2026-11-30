@@ -57,10 +57,10 @@ header{background:var(--panel);border-bottom:1px solid var(--line)!important;box
 #chartSec,#side{background:var(--panel);border:1px solid var(--line)!important;border-radius:14px;box-shadow:var(--shadow)}
 #chartSec{overflow:hidden}#side{padding:18px!important}
 #side h2,#side h3{font-size:.8rem;font-weight:600;color:var(--mut)}
-#tfs,#tools{background:var(--seg);border-radius:10px;padding:3px;gap:2px!important}
-#tfs .chip,#tools .chip{border:0;border-radius:8px;padding:.28rem .75rem;background:transparent;color:var(--mut)}
-#tfs .chip:hover,#tools .chip:hover{color:var(--ink)}
-#tfs .chip.on,#tools .chip.on{background:var(--panel);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 1px 2px rgba(0,0,0,.12)}
+#tfs,#tfs2,#tools{background:var(--seg);border-radius:10px;padding:3px;gap:2px!important}
+#tfs .chip,#tfs2 .chip,#tools .chip{border:0;border-radius:8px;padding:.28rem .75rem;background:transparent;color:var(--mut)}
+#tfs .chip:hover,#tfs2 .chip:hover,#tools .chip:hover{color:var(--ink)}
+#tfs .chip.on,#tfs2 .chip.on,#tools .chip.on{background:var(--panel);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 1px 2px rgba(0,0,0,.12)}
 .tab{background:transparent;border:1px solid transparent;border-radius:10px;min-width:132px}
 .tab:hover{background:var(--seg)}
 .tab.on{background:var(--panel);border-color:var(--line);box-shadow:inset 0 -2px 0 var(--accent),var(--shadow)}
@@ -83,7 +83,7 @@ details>summary::before{content:'\25B8';transition:transform .15s}details[open]>
 .rb svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #fly{position:absolute;left:52px;top:8px;z-index:30;width:300px;max-height:calc(100% - 16px);overflow-y:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:12px}
 .fp{display:none}.fp.on{display:block}.fp h3{font-size:.8rem;font-weight:600;color:var(--mut);margin:6px 0}
-#fly #tfs,#fly #tools{flex-wrap:wrap}
+#fly #tfs2,#fly #tools{flex-wrap:wrap}
 #pI #indMenu{display:block!important;position:static!important;width:auto!important;max-height:none!important;border:0!important;box-shadow:none!important;padding:0!important;background:transparent!important}
 #indWrap{display:none}
 .chev{position:absolute;right:0;top:50%;transform:translateY(-50%);z-index:12;width:18px;height:56px;border:1px solid var(--line);border-right:0;border-radius:10px 0 0 10px;background:var(--panel);color:var(--mut);cursor:pointer}
@@ -798,9 +798,10 @@ function insights(d,s2,s5,bb,rs,chg){
 }
 
 /* ---------- controls ---------- */
+function fillTf(){const h=Object.keys(TFS).map(t=>`<button class="chip shrink-0 ${t===state.tf?'on':''}" data-tf="${t}" title="${TFN[t]}">${t}</button>`).join('');$('tfs').innerHTML=h;const b=$('tfs2');if(b)b.innerHTML=h}
 function drawControls(){drawBar();syncInd();railSync();biasTick();
   drawTabs();
-  $('tfs').innerHTML=Object.keys(TFS).map(t=>`<button class="chip ${t===state.tf?'on':''}" data-tf="${t}" title="${TFN[t]}">${t}</button>`).join('');
+  fillTf();
   $('tools').innerHTML=TOOLS.map(t=>{
     if(t==='|')return'';
     const [k,n,c]=t,isType=k==='candle'||k==='line',on=isType?state.type===k:state.ind[k];
@@ -868,8 +869,10 @@ sessBar();setInterval(sessBar,30000);planRender();startPoll();
 $('pairBtn').addEventListener('click',e=>{e.stopPropagation();$('pairMenu').classList.toggle('hidden')});
 document.addEventListener('click',()=>$('pairMenu').classList.add('hidden'));
 /* ---- workspace wiring ---- */
-{const tb=$('tfs').parentNode.parentNode;$('pT').append($('tfs'));const h=document.createElement('h3');h.textContent='Chart type';$('pT').append(h,$('tools'));
- $('pI').append($('strat'),$('indMenu'));$('pD').append($('draw').parentNode);tb.style.display='none'}
+{const tb=$('tfs').parentNode.parentNode;const t2=document.createElement('div');t2.id='tfs2';t2.className='flex flex-wrap gap-1.5';$('pT').append(t2);const h=document.createElement('h3');h.textContent='Chart type';$('pT').append(h,$('tools'));
+ $('pI').append($('strat'),$('indMenu'));$('pD').append($('draw').parentNode);
+ /* timeframes stay visible above the chart (always), with a copy in the Time panel */
+ tb.style.display='block';tb.children[1].style.display='none';const tf=$('tfs');tf.style.cssText='overflow-x:auto;flex-wrap:nowrap;max-width:100%;scrollbar-width:none';tf.classList.add('scroll-x');tf.parentNode.style.cssText='display:block;max-width:100%';fillTf()}
 const railSync=()=>{$('rTf').textContent=state.tf};
 function closeFly(){$('fly').classList.add('hidden');$('fly').dataset.cur='';document.querySelectorAll('[data-fly]').forEach(b=>b.classList.remove('on'))}
 function openFly(id){const f=$('fly'),same=!f.classList.contains('hidden')&&f.dataset.cur===id;if(same){closeFly();return}
