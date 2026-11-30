@@ -181,8 +181,9 @@ html.mobile #side{position:absolute;right:52px;top:0;bottom:0;z-index:25;width:m
 const $=id=>document.getElementById(id);
 if(!window.LightweightCharts){document.body.insertAdjacentHTML('afterbegin','<p style="padding:1rem;color:#E5566D">The charting library failed to load. Check your connection and reload.</p>');throw new Error('lightweight-charts missing')}
 const PAIRS={'EUR/USD':{base:1.0862,d:5,vol:.005,seed:11},'USD/JPY':{base:149.35,d:3,vol:.006,seed:23},'GBP/USD':{base:1.2946,d:5,vol:.0055,seed:37},'XAU/USD':{base:2648.4,d:2,vol:.01,seed:51},'US30':{base:47000,d:1,vol:.008,seed:61},'NAS100':{base:25000,d:1,vol:.012,seed:73}};
-const TFS={'5min':[300,144,'12 hours'],'1H':[3600,120,'5 days'],'5H':[18000,120,'25 days'],'1D':[900,96,'1 day'],'1W':[3600,168,'1 week'],'1M':[14400,180,'1 month'],'3M':[86400,90,'3 months'],'1Y':[86400,365,'1 year']};
-const state={pair:'EUR/USD',tf:'1H',type:'candle',ind:{sma20:1,sma50:0,ema9:1,bb:0,sr:1,auto:0,sess:0,struct:1,engulf:1,hhll:0,ma:0,rsi:1}};
+const TFS={'M1':[60,300,'5 hours'],'M5':[300,288,'1 day'],'M15':[900,192,'2 days'],'M30':[1800,192,'4 days'],'H1':[3600,240,'10 days'],'H4':[14400,240,'40 days'],'5H':[18000,120,'25 days'],'D1':[86400,260,'1 year'],'W1':[604800,200,'4 years'],'MN1':[2592000,120,'10 years']};
+const TFN={'M1':'1 minute · scalping and exact entry timing','M5':'5 minutes · short-term scalping and momentum bursts','M15':'15 minutes · intraday entries and short-term structure','M30':'30 minutes · intraday trend confirmation','H1':'1 hour · day-trading bias and intraday support / resistance','H4':'4 hours · swing setups and multi-day momentum','5H':'5 hours','D1':'Daily · overall trend direction and key levels','W1':'Weekly · macro trend direction and major zones','MN1':'Monthly · long-term cycles and position trading'};
+const state={pair:'EUR/USD',tf:'H1',type:'candle',ind:{sma20:1,sma50:0,ema9:1,bb:0,sr:1,auto:0,sess:0,struct:1,engulf:1,hhll:0,ma:0,rsi:1}};
 const TOOLS=[['candle','Candles'],['line','Line'],'|',['sma20','SMA 20','#facc15'],['sma50','SMA 50','#38bdf8'],['bb','Bollinger bands','#c084fc'],['sr','Support & resistance','#94a3b8'],['ema9','EMA 9','#d6467a'],['auto','Auto trend lines','#8b8fa8'],['sess','Sessions','#e9a14a'],['struct','BOS / CHoCH','#5b8def'],['engulf','Engulfing candles','#14b8a6'],['hhll','HH / HL / LH / LL','#7c8cf5'],['ma','Custom MA + smoothing','#2962FF'],['rsi','RSI','#fb923c']];
 
 /* ---------- mock data ---------- */
@@ -251,12 +252,12 @@ rsiC.subscribeCrosshairMove(p=>{
 
 /* ---------- live data ---------- */
 const BIN={'EUR/USD':'EURUSDT','GBP/USD':'GBPUSDT','XAU/USD':'PAXGUSDT'};
-const BI={'5min':'5m','1H':'1h','5H':'1h','1D':'15m','1W':'1h','1M':'4h','3M':'1d','1Y':'1d'};
-const AVI={'5min':'5min','1H':'60min','5H':'60min','1D':'15min','1W':'60min'},AVN={'5min':144,'1H':120,'5H':120,'1D':96,'1W':168,'1M':60,'3M':90,'1Y':365};
+const BI={'M1':'1m','M5':'5m','M15':'15m','M30':'30m','H1':'1h','H4':'4h','5H':'1h','D1':'1d','W1':'1w','MN1':'1M'};
+const AVI={'M1':'1min','M5':'5min','M15':'15min','M30':'30min','H1':'60min','H4':'60min','5H':'60min'},AVN={'M1':300,'M5':288,'M15':192,'M30':192,'H1':240,'H4':240,'5H':120,'D1':260,'W1':200,'MN1':120};
 /* Providers: Binance (crypto-quoted proxies) -> Kraken (real EUR/USD, GBP/USD, USD/JPY spot, PAXG gold) -> Alpha Vantage (delayed). */
 const KR={'EUR/USD':'EURUSD','GBP/USD':'GBPUSD','USD/JPY':'USDJPY','XAU/USD':'PAXGUSD'},KW={'EUR/USD':'EUR/USD','GBP/USD':'GBP/USD','USD/JPY':'USD/JPY','XAU/USD':'PAXG/USD'};
-const KMIN={'1w':10080,'5m':5,'15m':15,'30m':30,'1h':60,'4h':240,'1d':1440},DV='https://data-api.binance.vision',KAPI='https://api.kraken.com/0/public/';
-const IDX={'US30':1,'NAS100':1},IDXM={'5min':['5m','5d',0],'1H':['60m','1mo',0],'5H':['60m','3mo',18000],'1D':['15m','5d',0],'1W':['60m','1mo',0],'1M':['60m','6mo',14400],'3M':['1d','1y',0],'1Y':['1d','2y',0]};
+const KMIN={'1m':1,'1w':10080,'5m':5,'15m':15,'30m':30,'1h':60,'4h':240,'1d':1440},DV='https://data-api.binance.vision',KAPI='https://api.kraken.com/0/public/';
+const IDX={'US30':1,'NAS100':1},IDXM={'M1':['1m','5d',0],'M5':['5m','5d',0],'M15':['15m','1mo',0],'M30':['30m','1mo',0],'H1':['60m','3mo',0],'H4':['60m','6mo',14400],'5H':['60m','3mo',18000],'D1':['1d','2y',0],'W1':['1wk','5y',0],'MN1':['1mo','10y',0]};
 let prov='binance',noBin=false,idxLast=0,idxOpen=true;
 const cache=new Map();let seq=0;
 let lastRaw=null,rawH=null;
@@ -265,7 +266,8 @@ async function getJSON(u,ms){const c=new AbortController(),t=setTimeout(()=>c.ab
 const firstOk=ps=>new Promise((res,rej)=>{let n=ps.length,er;ps.forEach(p=>p.then(res,e=>{er=e;if(--n===0)rej(er)}))});
 /* hedged request: start A now; if A is slow (>ms) or fails, start B too; first success wins */
 const hedge=(a,b,ms)=>new Promise((res,rej)=>{let started=false,fails=0,er;const bad=e=>{er=e;if(++fails>=2)rej(er);else go()},go=()=>{if(started)return;started=true;clearTimeout(t);b().then(res,bad)},t=setTimeout(go,ms);a().then(res,bad)});
-async function krk(pair,iv,limit){const j=await getJSON(KAPI+'OHLC?pair='+KR[pair]+'&interval='+KMIN[iv]);
+const monthlyAgg=b=>{const m=new Map();b.forEach(x=>{const d=new Date(x.time*1000),t=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1)/1000,o=m.get(t);o?(o.high=Math.max(o.high,x.high),o.low=Math.min(o.low,x.low),o.close=x.close):m.set(t,{time:t,open:x.open,high:x.high,low:x.low,close:x.close})});return[...m.values()]};
+async function krk(pair,iv,limit){if(iv==='1M')return monthlyAgg(await krk(pair,'1d',720)).slice(-(limit||120));const j=await getJSON(KAPI+'OHLC?pair='+KR[pair]+'&interval='+KMIN[iv]);
   if(j.error&&j.error.length)throw new Error(j.error[0]);const rows=j.result[Object.keys(j.result).find(k=>k!=='last')];
   if(!rows||!rows.length)throw new Error('No Kraken data');return rows.map(k=>({time:+k[0],open:+k[1],high:+k[2],low:+k[3],close:+k[4]})).slice(-(limit||720))}
 async function klines(pair,iv,limit){
@@ -283,10 +285,10 @@ async function binance(pair,tf){
 }
 async function alpha(pair,tf,key){
   const [f,t]=pair.split('/'),iv=AVI[tf];
-  const j=await getJSON(`https://www.alphavantage.co/query?function=${iv?'FX_INTRADAY':'FX_DAILY'}&from_symbol=${f}&to_symbol=${t}${iv?'&interval='+iv:''}&outputsize=full&apikey=${encodeURIComponent(key)}`,10000);
+  const j=await getJSON(`https://www.alphavantage.co/query?function=${iv?'FX_INTRADAY':tf==='W1'?'FX_WEEKLY':tf==='MN1'?'FX_MONTHLY':'FX_DAILY'}&from_symbol=${f}&to_symbol=${t}${iv?'&interval='+iv:''}&outputsize=full&apikey=${encodeURIComponent(key)}`,10000);
   const k=Object.keys(j).find(x=>x.startsWith('Time Series'));
   if(!k)throw new Error(j.Note||j.Information||j['Error Message']||'No data returned');
-  const ab=Object.entries(j[k]).map(([d,v])=>({time:Date.parse(d.replace(' ','T')+'Z')/1000,open:+v['1. open'],high:+v['2. high'],low:+v['3. low'],close:+v['4. close']})).sort((a,b)=>a.time-b.time);return (tf==='5H'?agg(ab,18000):ab).slice(-AVN[tf]);
+  const ab=Object.entries(j[k]).map(([d,v])=>({time:Date.parse(d.replace(' ','T')+'Z')/1000,open:+v['1. open'],high:+v['2. high'],low:+v['3. low'],close:+v['4. close']})).sort((a,b)=>a.time-b.time);return (tf==='5H'?agg(ab,18000):tf==='H4'?agg(ab,14400):ab).slice(-AVN[tf]);
 }
 const cid=(pair,tf)=>[pair,tf,!!BIN[pair],noBin].join('|');
 async function fetchBars(pair,tf,noAlpha){
@@ -298,7 +300,7 @@ async function fetchBars(pair,tf,noAlpha){
   else{try{[bars,src]=bin&&!noBin?(KR[pair]?await hedge(B,K,900):await B()):(KR[pair]?await K():[null,'']) }catch(e){bars=null}}
   if(!bars&&!bin&&!IDX[pair]&&key&&!noAlpha){bars=await alpha(pair,tf,key);src='Alpha Vantage'}
   if(!bars){if(!bin&&!key&&!KR[pair]&&!IDX[pair])throw new Error(pair+' needs a free Alpha Vantage key. Paste it above.');throw new Error('Binance and Kraken are both unreachable (network)')}
-  if(bars.length<60)throw new Error('Not enough bars returned');
+  if(bars.length<(tf==='MN1'?18:60))throw new Error('Not enough bars returned');
   const r={bars,src,t:Date.now(),raw:bars.raw||null,live:src!=='Alpha Vantage'};cache.set(id,r);return r;
 }
 function showR(r){const st=$('status');
@@ -436,7 +438,7 @@ function wsOpenK(k){
   const w=new WebSocket('wss://ws.kraken.com/v2'),sy=[KW[state.pair]],ivm=KMIN[BI[state.tf]];ws=w;
   w.onopen=()=>{retry=250;lastMsg=performance.now();backfill();
     w.send(JSON.stringify({method:'subscribe',params:{channel:'trade',symbol:sy,snapshot:false}}));
-    w.send(JSON.stringify({method:'subscribe',params:{channel:'ohlc',symbol:sy,interval:ivm}}));
+    if(ivm)w.send(JSON.stringify({method:'subscribe',params:{channel:'ohlc',symbol:sy,interval:ivm}}));
     live('● Streaming · Kraken · real time','var(--up)')};
   w.onmessage=e=>{lastMsg=performance.now();let m;try{m=JSON.parse(e.data)}catch(x){return}
     if(m.channel==='trade'&&m.data){m.data.forEach(t=>tick(+t.price))}
@@ -466,8 +468,8 @@ let lastMsg=0,retry=250;
 async function backfill(){try{(await klines(state.pair,BI[state.tf],state.tf==='5H'?6:3)).forEach(feed)}catch(e){}}
 /* candle-close countdown + live pulse (updates 4x a second, text only) */
 setInterval(()=>{if(document.hidden)return;const L=data[data.length-1],d=$('cdDot'),t=$('cdT');if(!L||!d||!t)return;
-  const left=Math.max(0,L.time+TFS[state.tf][0]-Math.floor(Date.now()/1000)),m=Math.floor(left/60),h=Math.floor(m/60),f=n=>String(n).padStart(2,'0');
-  t.textContent=state.tf==='1D'||state.tf==='1W'||state.tf==='1M'||state.tf==='3M'||state.tf==='1Y'?(left>=86400?Math.floor(left/86400)+'d '+f(h%24)+'h':f(h)+':'+f(m%60)+':'+f(left%60)):(h?f(h)+':':'')+f(m%60)+':'+f(left%60);
+  const endT=state.tf==='MN1'?(d=>Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1)/1000)(new Date(L.time*1000)):L.time+TFS[state.tf][0],left=Math.max(0,endT-Math.floor(Date.now()/1000)),m=Math.floor(left/60),h=Math.floor(m/60),f=n=>String(n).padStart(2,'0');
+  t.textContent=TFS[state.tf][0]>=86400?(left>=86400?Math.floor(left/86400)+'d '+f(h%24)+'h':f(h)+':'+f(m%60)+':'+f(left%60)):(h?f(h)+':':'')+f(m%60)+':'+f(left%60);
   const live=ws&&ws.readyState===1&&(prov==='binance'||prov==='kraken'||(prov==='idx'&&idxOpen)),age=performance.now()-lastMsg;
   d.style.background=!live?'var(--mut)':age<3000?'var(--up)':'#d9a441';d.style.opacity=live&&age<3000&&Math.floor(Date.now()/500)%2?'.45':'1'},250);
 setInterval(()=>{if(document.hidden||!ws||ws.readyState!==1||prov==='alpha'||prov==='sim'||prov==='idx')return;if(performance.now()-lastMsg>6000){try{ws.close()}catch(e){}}},2000);
@@ -798,7 +800,7 @@ function insights(d,s2,s5,bb,rs,chg){
 /* ---------- controls ---------- */
 function drawControls(){drawBar();syncInd();railSync();biasTick();
   drawTabs();
-  $('tfs').innerHTML=Object.keys(TFS).map(t=>`<button class="chip ${t===state.tf?'on':''}" data-tf="${t}">${t}</button>`).join('');
+  $('tfs').innerHTML=Object.keys(TFS).map(t=>`<button class="chip ${t===state.tf?'on':''}" data-tf="${t}" title="${TFN[t]}">${t}</button>`).join('');
   $('tools').innerHTML=TOOLS.map(t=>{
     if(t==='|')return'';
     const [k,n,c]=t,isType=k==='candle'||k==='line',on=isType?state.type===k:state.ind[k];
@@ -860,7 +862,7 @@ $('helpBtn').addEventListener('click',()=>$('help').classList.toggle('hidden'));
 try{const m=JSON.parse(localStorage.getItem('fxopen')||'{}');['dTrend','drawAI','dBias'].forEach(id=>{if(m[id])$(id).open=true})}catch(e){}
 document.addEventListener('toggle',e=>{const d=e.target;if(d.tagName==='DETAILS'&&d.id){try{const m=JSON.parse(localStorage.getItem('fxopen')||'{}');m[d.id]=d.open?1:0;localStorage.setItem('fxopen',JSON.stringify(m))}catch(x){}}},true);
 document.addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)||e.ctrlKey||e.metaKey)return;const k=e.key,tf=Object.keys(TFS);
-  if(k>='1'&&k<='8'&&tf[k-1]){state.tf=tf[k-1];sel=null;load()}else if(k==='t'||k==='T'){tool=tool==='trend'?null:'trend';first=null;drawBar()}
+  if(/^[0-9]$/.test(k)&&tf[k==='0'?9:k-1]){state.tf=tf[k==='0'?9:k-1];sel=null;load()}else if(k==='t'||k==='T'){tool=tool==='trend'?null:'trend';first=null;drawBar()}
   else if(k==='h'||k==='H'){tool=tool==='hline'?null:'hline';first=null;drawBar()}else if(k==='i'||k==='I')openFly('pI');else if(k==='a'||k==='A')$('mktBtn').click();else if(k==='?'||k==='k'||k==='K')$('help').classList.toggle('hidden')});
 sessBar();setInterval(sessBar,30000);planRender();startPoll();
 $('pairBtn').addEventListener('click',e=>{e.stopPropagation();$('pairMenu').classList.toggle('hidden')});

@@ -1,8 +1,8 @@
 // Vercel serverless function: index futures quotes for US30 (Dow) and NAS100 (Nasdaq 100).
 // No API key. Source: a public futures quote endpoint. Prices are indicative and may lag; not for order execution.
 const SYM = { US30: 'YM=F', NAS100: 'NQ=F' };
-const IV = new Set(['1m', '5m', '15m', '30m', '60m', '1d', '1wk']);
-const RG = new Set(['1d', '5d', '1mo', '3mo', '6mo', '1y', '2y', '5y']);
+const IV = new Set(['1m', '5m', '15m', '30m', '60m', '1d', '1wk', '1mo']);
+const RG = new Set(['1d', '5d', '1mo', '3mo', '6mo', '1y', '2y', '5y', '10y']);
 
 async function chart(sym, iv, rg) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), 6000);
