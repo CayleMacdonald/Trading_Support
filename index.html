@@ -993,19 +993,26 @@ async function report(pair,prim,q){
   const D=R['1d']?R['1d'].b.slice(-250):[],pk=D.length?D.reduce((a,x)=>x.high>a.high?x:a,D[0]):null,pkPct=pk?(pk.high-px)/pk.high*100:null,pkD=pk?new Date(pk.time*1000).toISOString().slice(5,10):'';
   const h=new Date().getUTCHours(),sess=[h<9&&'Asia',h>=7&&h<16&&'London',h>=12&&h<21&&'New York'].filter(Boolean).join(' + ')||'no major session (quiet hours)';
   const lowS=low?rtxt(low.sign):'';
+  // confidence 0-100: how many independent things agree, with the reasons shown
+  const nws=!!(window.deskNewsSoon&&window.deskNewsSoon(pair)),rs=dir>0?P.rsi:100-P.rsi,lean=Math.max(P.buy,P.sell);
+  const q1=Math.round(30*Math.min(al,3)/3),q2=Math.round(25*Math.min(1,Math.abs(P.diff)/.6)),q3=Math.round(20*Math.min(1,adx/35)),q4=Math.round(15*Math.min(1,rr/2.5)),q5=rs<65?10:rs<75?4:0;
+  const conf=dir?Math.max(0,Math.min(100,q1+q2+q3+q4+q5-(lowOpp?8:0)-(nws?15:0))):0,confL=conf>=70?'high':conf>=45?'medium':'low';
+  const cfR=dir?[[q1>=20,`${al} of 3 higher timeframes agree on the ${dir>0?'buy':'sell'} side`],[q2>=15,`${lean} of ${P.S.length} indicators lean the same way`],[q3>=10,`trend strength: ADX ${adx.toFixed(0)}, ${band}`],[q4>=10,`reward:risk ${rr.toFixed(1)} to the first target`],[q5>=10,`RSI ${P.rsi.toFixed(0)}: ${q5>=10?'room left to run':'already stretched'}`],...(lowOpp?[[false,'the 1h is moving against the idea (entry is a pullback)']]:[]),...(nws?[[false,'high-impact news is close, expect sharp moves']]:[])]:[];
   const head=!dir?`${pair}: stand aside, the evidence is mixed`:lowOpp?`${pair}: ${dir<0?'sell the '+'1h bounce into '+f(entry)+', not the breakdown':'buy the 1h dip into '+f(entry)+', not the breakout'}`:`${pair}: ${dir<0?'sell':'buy'} with the ${prim} trend`;
   const readTx=!dir?`No trade on the ${prim}. ${P.buy} indicators buy, ${P.sell} sell, ${P.neu} neutral. Wait for the ${prim} rating to commit to a side, or for price to break the nearest level below (${below[0]?f(below[0].p):'n/a'}) or above (${above[0]?f(above[0].p):'n/a'}).`
    :`${dir<0?'Short':'Long'} on the ${prim}${lowOpp?', but only as a pullback':''}: ${dir<0?'sell':'buy'} ${style==='limit'?'limit':'at market'} ${f(entry)}, stop ${f(SL)}, target ${f(T1)}, reward:risk ${rr.toFixed(1)}:1 to T1.`;
   const tfTx=tfs.map(t=>`${t.toUpperCase()} ${R[t].rating.replace('Strong ','')} (${Math.max(R[t].buy,R[t].sell)} of ${R[t].S.length})`).join(', ')+(low&&lowOpp?`; the 1H is ${lowS}, so the 1H counter-move is the entry, not the thesis`:'')+'.';
   const lvTx=(()=>{const a=above[0],b=below[0];let t=a?`resistance ${f(a.p)} (${a.l}) sits ${((a.p-px)/px*100).toFixed(2)}% above price`:'no resistance in range';t+=b?`; support ${f(b.p)} (${b.l}) sits ${((px-b.p)/px*100).toFixed(2)}% below`:'';if(near&&dir&&Math.abs(near.p-entry)<risk)t+=`; the first ${dir<0?'support':'resistance'} ${f(near.p)} is only ${(Math.abs(near.p-entry)/risk).toFixed(1)}R away, so T1 ${f(T1)} is the real objective`;return t+'.'})();
   const riskTx=dir?`${stopPct.toFixed(2)}% stop distance. At your ${rk}% risk limit that is ${lev.toFixed(2)}× leverage, and the stop costs ${rk}% of the account ($${riskUsd.toFixed(0)}). Suggested size about ${lots.toFixed(2)} lots${lots<.01?' (below the 0.01 minimum, so the trade is too small for this stop)':''}.${rr<1.5?' Reward:risk is under 1.5, so many traders would skip it.':''}`:'No trade, so no risk to size.';
-  const ctxTx=`${pkPct!=null?`price is ${pkPct.toFixed(2)}% below the ${pkD} peak of ${f(pk.high)}; `:''}active session: ${sess} (approximate UTC windows, shift with daylight saving). No news or economic calendar is connected, so check one before trading around major data releases.`;
-  const txt=`${head}\n${readTx}\nTimeframes: ${tfTx}\nRegime: ADX ${adx.toFixed(1)}, ${band}, conviction ${conv}${capped?' (capped by trend strength)':''}; ATR ${f(atr)}, so a close needs ${f(atr*.5)} beyond a level to count as broken.\nLevels: ${lvTx}\nRisk: ${riskTx}\nContext: ${ctxTx}\nNot investment advice.`;
+  const ctxTx=`${pkPct!=null?`price is ${pkPct.toFixed(2)}% below the ${pkD} peak of ${f(pk.high)}; `:''}active session: ${sess} (approximate UTC windows, shift with daylight saving). News: ${window.deskNews?window.deskNews(pair):'check an economic calendar before trading around major data releases.'}`;
+  const txt=`${head}\n${readTx}\n${dir?`Confidence: ${conf}/100 (${confL}). ${cfR.map(x=>(x[0]?'+ ':'- ')+x[1]).join('; ')}.\n`:''}Timeframes: ${tfTx}\nRegime: ADX ${adx.toFixed(1)}, ${band}, conviction ${conv}${capped?' (capped by trend strength)':''}; ATR ${f(atr)}, so a close needs ${f(atr*.5)} beyond a level to count as broken.\nLevels: ${lvTx}\nRisk: ${riskTx}\nContext: ${ctxTx}\nNot investment advice.`;
   const H=(t)=>`<h4 style="margin:16px 0 4px;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)">${t}</h4>`;
+  const confHtml=dir?`${H('Confidence')}<div style="display:flex;align-items:center;gap:10px"><b style="font-size:1.3rem;color:${conf>=70?'var(--up)':conf>=45?'var(--accent)':'var(--down)'}">${conf}<span style="font-size:.8rem;font-weight:400;color:var(--mut)"> / 100 · ${confL}</span></b><div style="flex:1;height:6px;border-radius:3px;background:var(--line);overflow:hidden"><i style="display:block;height:100%;width:${conf}%;background:${conf>=70?'var(--up)':conf>=45?'var(--accent)':'var(--down)'}"></i></div></div><ul style="margin:6px 0 0;padding:0;list-style:none;font-size:.85rem">${cfR.map(x=>`<li style="color:${x[0]?'var(--up)':'var(--down)'}">${x[0]?'✓':'✗'} <span style="color:var(--ink)">${x[1]}</span></li>`).join('')}</ul><p style="margin:4px 0 0;font-size:.74rem;color:var(--mut)">A rule-based agreement score, not a probability of winning. See the Signals tab in the Tools desk for how past setups actually turned out.</p>`:'';
   const bar=(m)=>{const t=m.S.length;return`<div style="display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--line)"><i style="width:${m.sell/t*100}%;background:var(--down)"></i><i style="width:${m.neu/t*100}%;background:var(--mut);opacity:.5"></i><i style="width:${m.buy/t*100}%;background:var(--up)"></i></div>`};
   const lad=dir?[[T1,'Take profit 1 ('+t1l+')','var(--up)'],[entry,(style==='limit'?'Entry · limit':'Entry · market'),'var(--accent)'],[px,'Now','var(--mut)'],[SL,'Stop loss','var(--down)']].sort((a,b)=>b[0]-a[0]).map(x=>`<div style="display:flex;justify-content:space-between;padding:5px 10px;border-left:3px solid ${x[2]};background:var(--bg);margin:3px 0;border-radius:4px"><span>${x[1]}</span><b>${f(x[0])}</b></div>`).join(''):'';
   const html=`<div style="font-size:1.05rem;font-weight:700;line-height:1.3">${head}</div>
    <p style="margin:6px 0 0">${readTx}</p>
+   ${confHtml}
    ${H('Timeframes')}<p style="margin:0">${tfTx}</p>
    ${H('Regime')}<p style="margin:0">ADX ${adx.toFixed(1)}: <b>${band}</b>. Conviction <b>${conv}</b>${capped?' (capped by trend strength)':''}. ATR ${f(atr)}: a close needs ${f(atr*.5)} beyond a level to count as broken.</p>
    ${H('Levels')}<p style="margin:0">${lvTx}</p>
@@ -1017,7 +1024,8 @@ async function report(pair,prim,q){
    ${H('Timeframe ratings')}${tfs.map(t=>`<div style="display:flex;align-items:center;gap:8px;margin:4px 0"><span style="width:28px;color:var(--mut)">${t.toUpperCase()}</span><div style="flex:1">${bar(R[t])}</div><b style="width:90px;text-align:right;color:${rcol(R[t].sign)}">${R[t].rating}</b></div>`).join('')}
    <div style="display:flex;gap:8px;margin-top:14px"><button class="chip" data-askopen="${pair}">Open ${pair} on chart</button><button class="chip" data-askcopy>Copy report</button></div>
    <p style="margin:10px 0 0;font-size:.75rem;color:var(--mut)">Rule-based read of price data using standard indicators (RSI, MACD, stochastic, ADX, moving averages, Bollinger, Fibonacci levels). Educational only, not investment advice. Past patterns do not guarantee future results.</p>`;
-  return{html,txt,dir,P,head}}
+  if(window.deskLog&&dir)window.deskLog({pair,tf:prim,dir,entry,sl:SL,tp:T1,conf,style});
+  return{html,txt,dir,P,head,conf}}
 async function rankAll(prim){
   const pairs=Object.keys(PAIRS),out=await pool(pairs,3,async p=>{try{const a=await getM(p,prim),b=await getM(p,'1d'),dir=a.sign;
     const agree=dir&&b.sign===dir?Math.abs(b.diff):0,rsiOk=dir>0?(a.rsi<65?10:a.rsi<75?4:0):dir<0?(a.rsi>35?10:a.rsi>25?4:0):0;
@@ -1061,4 +1069,5 @@ $('modeBtn').addEventListener('click',()=>setMobile(!mob,true));
 {let s=null;try{s=localStorage.getItem('fxmode')}catch(e){}setMobile(s?s==='m':matchMedia('(max-width:767px)').matches,false)}
 load();
 </script>
+<script src="desk.js"></script>
 </body></html>
