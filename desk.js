@@ -232,6 +232,11 @@ css.textContent=`#deskP.hidden{display:none}#deskP:not(.hidden){display:flex}
 .dk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;font-size:.75rem;color:var(--mut)}@media(max-width:520px){.dk-grid{grid-template-columns:repeat(2,1fr)}}
 .dk-t{width:100%;border-collapse:collapse;font-size:.82rem}.dk-t th{text-align:left;font-weight:500;padding:4px 6px 4px 0}.dk-t td{padding:7px 6px 7px 0;border-top:1px solid var(--line);vertical-align:top}
 .dk-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:.85rem}.dk-h{margin:16px 0 4px;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.dk-live{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;font-size:.72rem;font-weight:700;letter-spacing:.06em;border:1.5px solid currentColor;white-space:nowrap}
+.dk-live i{width:7px;height:7px;border-radius:50%;background:currentColor}.dk-live.live{color:var(--up)}.dk-live.live i{animation:dkp 1.4s infinite}.dk-live.dly{color:var(--accent)}.dk-live.sim{color:#fff;background:var(--down);border-color:var(--down)}.dk-live.off{color:var(--mut)}
+@keyframes dkp{50%{opacity:.25}}
+.dk-disc{margin-top:16px;padding-top:10px;border-top:1px solid var(--line)}
+@media print{html,body{height:auto!important}body>*:not(#askP){display:none!important}#askP{position:static!important;display:block!important;width:auto!important;border:0!important;box-shadow:none!important}#askF,#askX,#askP .chip{display:none!important}#askO{overflow:visible!important}}
 .dk-b{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.72rem;font-weight:600;border:1px solid currentColor}`;
 document.head.appendChild(css);
 const P=document.createElement('div');P.id='deskP';P.className='hidden';P.setAttribute('role','dialog');P.setAttribute('aria-label','Tools desk');
@@ -271,7 +276,7 @@ function renderAC(){
 function render(){
   document.querySelectorAll('#dkTabs .chip').forEach(b=>b.classList.toggle('on',b.dataset.tab===cur));
   const f={bt:renderBT,hi:renderHI,jr:renderJR,al:renderAL,rk:renderRK,nw:renderNW,ac:renderAC}[cur];
-  const body=$('dkBody'),keep=body.scrollTop;body.innerHTML=f();body.scrollTop=keep;setTag()}
+  const body=$('dkBody'),keep=body.scrollTop;body.innerHTML=f()+(['bt','hi','jr','rk'].indexOf(cur)>=0?'<p class="dk-mut dk-disc">'+esc(window.deskDisclaimer())+'</p>':'');body.scrollTop=keep;setTag()}
 const open=t=>{if(t)cur=t;$('askP')&&$('askP').classList.add('hidden');P.classList.remove('hidden');render()},shut=()=>P.classList.add('hidden');
 window.deskOpen=open;window.deskRisk=()=>rt;
 $('dkX').addEventListener('click',shut);
@@ -312,6 +317,24 @@ B.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t)return
   else if(a==='nrefresh'){newsOk=null;render();loadNews()}
   else if(a==='syncnow'){(async()=>{try{await pull();sync={state:'ok',at:new Date()}}catch(x){sync={state:'err',msg:x.message||'failed'}}setTag();render()})()}
   else if(a==='signout'){(async()=>{try{await sb().auth.signOut()}catch(x){}location.replace('login.html')})()}});
+
+/* ================= live / delayed / simulated badge ================= */
+let lastT=0;
+try{const _tf=tickFx;tickFx=function(){lastT=Date.now();return _tf.apply(this,arguments)}}catch(e){}
+function badge(){
+  let b=$('liveBadge');if(!b){const a=$('srcTag');if(!a)return;b=document.createElement('span');b.id='liveBadge';a.insertAdjacentElement('beforebegin',b)}
+  const age=lastT?(Date.now()-lastT)/1000:null;let k,t,tip;
+  if(prov==='sim'||demoT){k='sim';t='SIMULATED';tip='These prices are made up for demonstration. Do not trade on them.'}
+  else if(prov==='alpha'){k='dly';t='DELAYED';tip='Alpha Vantage data is delayed and updates about once a minute.'}
+  else if(prov==='idx'){k='dly';t='DELAYED';tip='Indicative index futures feed, refreshed every few seconds. It can lag or differ from your broker.'}
+  else if(age==null){k='off';t='CONNECTING';tip='Waiting for the first live price.'}
+  else if(age<8){k='live';t='LIVE';tip='Prices are streaming now from '+(prov==='kraken'?'Kraken':'Binance')+'. They can still differ from your broker.'}
+  else{k='dly';t='DELAYED';tip='No new price for '+Math.round(age)+' seconds. The feed may be slow or the market quiet.'}
+  if(b.dataset.k!==k+t){b.dataset.k=k+t;b.className='dk-live '+k;b.innerHTML='<i></i>'+t}
+  b.title=tip}
+window.deskDisclaimer=()=>'Generated '+new Date().toLocaleString([], {dateStyle:'medium',timeStyle:'short'})+' · Prices come from public market feeds (Binance or Kraken; US30 and NAS100 from an indicative futures feed) and can differ from your broker. Educational only. This is not financial advice, a recommendation or an offer to trade. Trading leveraged products carries a high risk of loss.';
+try{const _m=mktRender;mktRender=function(){_m.apply(this,arguments);const e=$('mktBody');if(e)e.insertAdjacentHTML('beforeend','<p class="dk-mut" style="margin-top:14px">'+esc(window.deskDisclaimer())+'</p>')}}catch(e){}
+setInterval(badge,1000);badge();
 
 /* ---- start ---- */
 loadNews();setInterval(loadNews,30*60000);setInterval(paintNews,30000);
