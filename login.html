@@ -53,7 +53,7 @@ input:focus,button:focus-visible{outline:2px solid var(--gold);outline-offset:1p
 </main>
 <script>
 const $=id=>document.getElementById(id),C=window.GDFX||{},ok=!!(C.url&&C.anonKey&&!/YOUR_/.test(C.url+C.anonKey));
-const sb=ok?supabase.createClient(C.url,C.anonKey):null;
+const sb=ok?supabase.createClient(C.url,C.anonKey,{auth:{storage:window.sessionStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;try{Object.keys(localStorage).filter(k=>/^sb-.*-auth-token/.test(k)).forEach(k=>localStorage.removeItem(k))}catch(e){}
 const nextUrl=(()=>{const n=new URLSearchParams(location.search).get('next')||'';return /^[\w.-]+\.html?$/.test(n)?n:'index.html'})();
 const friendly=e=>{const m=(e&&e.message)||'',c=e&&e.status;
   if(c===429||/rate limit|too many|security purposes/i.test(m))return'Too many attempts right now. Please wait a few minutes and try again.';
@@ -87,6 +87,6 @@ run($('fUp'),async()=>{const u=$('suU').value.trim().toLowerCase(),em=$('suE').v
 run($('fFg'),async()=>{const{error}=await sb.auth.resetPasswordForEmail($('fgE').value.trim(),{redirectTo:location.origin+location.pathname});if(error)throw error;msg('If an account exists for that email, a reset link is on its way.','ok')});
 run($('fRs'),async()=>{const{error}=await sb.auth.updateUser({password:$('rsP').value});if(error)throw error;msg('Password updated. Opening your dashboard...','ok');await sleep(900);location.replace(nextUrl)});
 if(ok){sb.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY')show('rs')});
-  sb.auth.getSession().then(({data})=>{if(data.session&&!/type=recovery/.test(location.hash))location.replace(nextUrl)})}
+  /* no auto-forward: you always sign in yourself (a session only lasts while this tab is open) */}
 else msg('Not set up yet: add your Supabase URL and anon key to auth-config.js.','err');
 </script></body></html>
