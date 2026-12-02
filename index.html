@@ -811,7 +811,8 @@ function paint(keep){
   $('rsiWrap').classList.toggle('hidden',!I.rsi);
   const intraday=TFS[state.tf][0]<86400;
   mainC.applyOptions({timeScale:{timeVisible:intraday,secondsVisible:false}});
-  if(!keep)requestAnimationFrame(()=>{mainC.timeScale().fitContent();const r=mainC.timeScale().getVisibleLogicalRange();if(r)rsiC.timeScale().setVisibleLogicalRange(r)});
+  const pk=state.pair+'|'+state.tf;if(pk!==window.__pk){window.__pk=pk;keep=false}   /* new market or timeframe: always jump to its chart */
+  if(!keep){const fit=()=>{mainC.priceScale('right').applyOptions({autoScale:true});rsiC.priceScale('right').applyOptions({autoScale:true});mainC.timeScale().fitContent();const r=mainC.timeScale().getVisibleLogicalRange();if(r)rsiC.timeScale().setVisibleLogicalRange(r)};requestAnimationFrame(()=>{fit();setTimeout(fit,150)})}
   setLegend(last,last.time);
   // header
   $('pairName').textContent=state.pair;$('price').textContent=fmt(last.close);
