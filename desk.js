@@ -335,6 +335,12 @@ function badge(){
 window.deskDisclaimer=()=>'Generated '+new Date().toLocaleString([], {dateStyle:'medium',timeStyle:'short'})+' · Prices come from public market feeds (Binance or Kraken; US30 and NAS100 from an indicative futures feed) and can differ from your broker. Educational only. This is not financial advice, a recommendation or an offer to trade. Trading leveraged products carries a high risk of loss.';
 try{const _m=mktRender;mktRender=function(){_m.apply(this,arguments);const e=$('mktBody');if(e)e.insertAdjacentHTML('beforeend','<p class="dk-mut" style="margin-top:14px">'+esc(window.deskDisclaimer())+'</p>')}}catch(e){}
 setInterval(badge,1000);badge();
+/* browser tab title shows the live market, like TradingView: "XAU/USD 2345.67 ▲ +0.40%" */
+const baseTitle=document.title;
+function tabTitle(){const p=$('price'),c=$('chg');if(!p||!c||!/\d/.test(p.textContent)){document.title=baseTitle;return}
+  const m=(c.textContent||'').match(/\(([+\-−]?[\d.,]+%)\)/),pct=m?m[1].replace('−','-'):'',up=!/^[-−]/.test(pct);
+  document.title=((prov==='sim'||demoT)?'[SIM] ':'')+state.pair+' '+p.textContent+(pct?(up?' ▲ ':' ▼ ')+pct.replace(/^\+?/,up?'+':'')  :'')}
+setInterval(tabTitle,1000);tabTitle();
 
 /* ---- start ---- */
 loadNews();setInterval(loadNews,30*60000);setInterval(paintNews,30000);

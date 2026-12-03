@@ -34,6 +34,7 @@ input:focus,button:focus-visible{outline:2px solid var(--gold);outline-offset:1p
 
 <form id="fIn" class="on" autocomplete="on"><label for="siU">Username or email</label><input id="siU" autocomplete="username" required>
  <label for="siP">Password</label><div class="pw"><input id="siP" type="password" autocomplete="current-password" required><button type="button" data-show="siP">Show</button></div>
+ <label style="display:flex;align-items:center;gap:8px;margin:2px 0 10px;font-size:.85rem;cursor:pointer"><input type="checkbox" id="siR" style="width:auto;margin:0"> Remember my login on this device</label>
  <button class="go" type="submit">Sign in</button><button class="link" type="button" id="toForgot">Forgot your password?</button></form>
 
 <form id="fUp"><label for="suU">Username</label><input id="suU" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" title="3 to 20 letters, numbers or underscores">
@@ -61,6 +62,10 @@ const friendly=e=>{const m=(e&&e.message)||'',c=e&&e.status;
   if(/failed to fetch|network/i.test(m))return'Cannot reach the sign-in service. Check your connection and try again.';
   if(/password.*(weak|short|least)/i.test(m))return'Choose a stronger password (at least 8 characters).';
   return m||'Something went wrong. Please try again.'};
+/* Remember is opt-in: only when ticked do we let the browser autofill and offer to save. Otherwise the fields stay empty until you type. */
+const applyRem=()=>{const on=$('siR').checked;$('fIn').setAttribute('autocomplete',on?'on':'off');$('siU').setAttribute('autocomplete',on?'username':'off');$('siP').setAttribute('autocomplete',on?'current-password':'new-password')};
+try{$('siR').checked=localStorage.getItem('gdfx_remember')==='1'}catch(e){}
+$('siR').addEventListener('change',applyRem);applyRem();
 const saveCred=async(id,pw)=>{try{if(window.PasswordCredential&&navigator.credentials&&navigator.credentials.store)await navigator.credentials.store(new PasswordCredential({id,password:pw,name:id}))}catch(e){}};
 const msg=(t,k)=>{$('msg').textContent=t||'';$('msg').className=k||''},sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const FORMS={in:'fIn',up:'fUp',fg:'fFg',rs:'fRs'};
@@ -73,7 +78,7 @@ async function run(f,fn){f.onsubmit=async e=>{e.preventDefault();if(!ok){msg('Si
   const b=f.querySelector('.go');b.disabled=true;try{await fn()}catch(err){msg(friendly(err),'err');await sleep(800)}finally{b.disabled=false}}}
 run($('fIn'),async()=>{const u=$('siU').value.trim();let email=u;
   try{if(!u.includes('@')){const{data,error}=await sb.rpc('email_for_username',{u});if(error||!data)throw 0;email=data}
-    const{error}=await sb.auth.signInWithPassword({email,password:$('siP').value});if(error)throw error;await saveCred(u,$('siP').value);await sleep(250);location.replace(nextUrl)}
+    const{error}=await sb.auth.signInWithPassword({email,password:$('siP').value});if(error)throw error;if($('siR').checked){try{localStorage.setItem('gdfx_remember','1')}catch(e){}await saveCred(u,$('siP').value)}else{try{localStorage.removeItem('gdfx_remember')}catch(e){}}await sleep(250);location.replace(nextUrl)}
   catch(e){throw (e&&(e.status===429||/rate limit|failed to fetch/i.test(e.message||'')))?e:new Error(e&&/confirm/i.test(e.message||'')?'Please confirm your email first, then sign in.':'Incorrect username or password.')}});
 run($('fUp'),async()=>{const u=$('suU').value.trim().toLowerCase(),em=$('suE').value.trim(),p=$('suP').value;
   if(!/^[a-z0-9_]{3,20}$/.test(u))throw new Error('Username must be 3 to 20 letters, numbers or underscores.');
