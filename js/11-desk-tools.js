@@ -1,4 +1,4 @@
-/* Gold Diggers FX · Tools desk
+/* Part of Gold Diggers FX (loads last). Tools desk:
    Backtest, signal history, trade journal, alerts, on-chart risk tool, news warning, cloud sync.
    Loaded after the main script, so it shares its globals (state, data, PAIRS, candles, metrics...). */
 (function(){
@@ -298,7 +298,7 @@ B.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t)return
     $('dkj_pair').value=state.pair;if(p){$('dkj_side').value=p.dir>0?'buy':'sell';$('dkj_entry').value=p.px;$('dkj_sl').value=p.SL;$('dkj_tp').value=p.TP;if(p.lots)$('dkj_lots').value=p.lots}else if(L)$('dkj_entry').value=L.close}
   else if(a==='jadd'){const p=g('dkj_pair'),en=+g('dkj_entry'),sl=+g('dkj_sl'),tp=+g('dkj_tp'),side=g('dkj_side');
     if(!en||!sl||(side==='buy'?sl>=en:sl<=en)){note('Stop loss must be on the losing side of the entry');return}
-    const L=J('fxjournal',[]);L.unshift({id:uid(),t:Date.now(),pair:p,side,entry:en,sl,tp:tp||null,lots:+g('dkj_lots')||0,note:g('dkj_note').slice(0,200),exit:null,u:Date.now()});W('fxjournal',L);render()}
+    const L=J('fxjournal',[]);L.unshift({id:uid(),t:Date.now(),pair:p,side,entry:en,sl,tp:tp||null,lots:+g('dkj_lots')||0,note:g('dkj_note').slice(0,200),exit:null,u:Date.now()});W('fxjournal',L.slice(0,1000));render()}
   else if(a==='jclose'){const v=parseFloat((B.querySelector('[data-jx="'+t.dataset.id+'"]')||{}).value);if(!isFinite(v)){note('Enter the exit price first');return}
     const L=J('fxjournal',[]),x=L.find(z=>z.id===t.dataset.id);if(x){x.exit=v;x.u=Date.now();W('fxjournal',L)}render()}
   else if(a==='jdel'){if(!confirm('Delete this trade?'))return;const L=J('fxjournal',[]),x=L.find(z=>z.id===t.dataset.id);if(x){x.del=1;x.u=Date.now();W('fxjournal',L)}render()}
@@ -307,7 +307,7 @@ B.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t)return
     if(ty==='price'){if(!v){note('Enter a price');return}const ref=p===state.pair&&data.length?data[data.length-1].close:(tk[p]&&tk[p].p)||v;
       alerts[p]=alerts[p]||[];alerts[p].push({price:+v.toFixed(PAIRS[p].d),above:v>ref});saveAl();if(p===state.pair)drawAlerts()}
     else{if((ty==='rsi>'||ty==='rsi<')&&!(v>0&&v<100)){note('Enter an RSI level between 1 and 99');return}
-      const R=J('fxrules',[]);R.push({id:uid(),t:Date.now(),u:Date.now(),pair:p,type:ty,val:v,tf});W('fxrules',R)}render()}
+      const R=J('fxrules',[]);if(live(R).length>=50){note('Alert limit reached (50). Remove one first');return}R.push({id:uid(),t:Date.now(),u:Date.now(),pair:p,type:ty,val:v,tf});W('fxrules',R)}render()}
   else if(a==='apdel'){alerts[t.dataset.p]=(alerts[t.dataset.p]||[]).filter(x=>String(x.price)!==t.dataset.v);saveAl();drawAlerts();render()}
   else if(a==='ardel'){const R=J('fxrules',[]),x=R.find(r=>r.id===t.dataset.id);if(x){x.del=1;x.u=Date.now();W('fxrules',R)}render()}
   else if(a==='rlong'||a==='rshort'){rtPlace(a==='rlong'?1:-1);shut()}

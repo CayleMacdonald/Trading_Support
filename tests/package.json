@@ -1,0 +1,7 @@
+{
+  "name": "gdfx-tests",
+  "private": true,
+  "description": "Automatic checks for Gold Diggers FX. Not used by the live site.",
+  "scripts": { "test": "node run.js" },
+  "devDependencies": { "playwright": "^1.48.0", "lightweight-charts": "4.1.3" }
+}

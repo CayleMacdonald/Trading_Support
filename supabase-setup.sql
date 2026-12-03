@@ -69,3 +69,14 @@ revoke all on function public.admin_stats() from public;
 grant execute on function public.admin_stats() to authenticated;
 -- To make yourself an admin, run once (replace YOUR_USERNAME):
 --   insert into public.app_admins select id from public.profiles where username = 'YOUR_USERNAME' on conflict do nothing;
+
+
+-- ===== v3: limits per user (safe to run more than once) =====
+-- Only the nine known setting names can be stored, and each is capped at about 500 KB,
+-- so one account can never fill the free database.
+alter table public.user_data drop constraint if exists user_data_key_allowed;
+alter table public.user_data add constraint user_data_key_allowed
+  check (key in ('fxdraws','fxalerts','fxrules','fxplan','fxind','fxma','fxtheme','fxjournal','fxhist'));
+alter table public.user_data drop constraint if exists user_data_value_check;
+alter table public.user_data drop constraint if exists user_data_value_size;
+alter table public.user_data add constraint user_data_value_size check (pg_column_size(value) <= 500000);
