@@ -276,7 +276,7 @@ function renderAC(){
 function render(){
   document.querySelectorAll('#dkTabs .chip').forEach(b=>b.classList.toggle('on',b.dataset.tab===cur));
   const f={bt:renderBT,hi:renderHI,jr:renderJR,al:renderAL,rk:renderRK,nw:renderNW,ac:renderAC}[cur];
-  const body=$('dkBody'),keep=body.scrollTop;body.innerHTML=f()+(['bt','hi','jr','rk'].indexOf(cur)>=0?'<p class="dk-mut dk-disc">'+esc(window.deskDisclaimer())+'</p>':'');body.scrollTop=keep;setTag()}
+  const body=$('dkBody'),keep=body.scrollTop;body.innerHTML=f()+(cur==='ac'?'<div class="dk-card"><b>Trader dashboard</b><p class="dk-mut">Totals, entries, exits, profits, instruments and timeframes for all traders, loaded from an Excel file.</p><a class="chip" href="dashboard.html" target="_blank" rel="noopener">Open dashboard</a></div>':'')+(['bt','hi','jr','rk'].indexOf(cur)>=0?'<p class="dk-mut dk-disc">'+esc(window.deskDisclaimer())+'</p>':'');body.scrollTop=keep;setTag()}
 const open=t=>{if(t)cur=t;$('askP')&&$('askP').classList.add('hidden');P.classList.remove('hidden');render()},shut=()=>P.classList.add('hidden');
 window.deskOpen=open;window.deskRisk=()=>rt;
 $('dkX').addEventListener('click',shut);

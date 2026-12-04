@@ -12,6 +12,11 @@ It is a plain website: no build step, no framework. Edit a file on GitHub, Verce
 | `index.html` | The page layout: header, panels, buttons | Change wording, add or move a button |
 | `styles.css` | All colours and spacing | Change the look. Colours are the `--bg`, `--panel`, `--ink` lines (light theme: the `html.light` lines) |
 | `tailwind.css` | Generated utility styles | Do not edit by hand (see below) |
+| `dashboard.html` | The trader dashboard page (layout) | Change headings, add a figure tile |
+| `dashboard/dashboard.css` | Dashboard colours and layout (light and dark) | Change the look. Colours are at the top |
+| `dashboard/dashboard.js` | Reads the Excel file, applies filters, draws everything | Add a chart or a column |
+| `data/trades.xlsx` | The data the dashboard shows (demo: 10 traders) | Replace with your own, same column names |
+| `tools/make-demo-data.py` | Makes the demo Excel file again | Only to make new demo data |
 | `login.html` | Sign in / sign up page | Change login wording |
 | `auth-config.js` | Your Supabase address and public key | Only if the Supabase project changes |
 | `img/` | Logo and tab icon | Replace the pictures (keep the names) |
@@ -71,3 +76,10 @@ Every line says PASS or FAIL. You do not need to run these to use or deploy the 
 - Your login lasts only while the tab is open. "Remember my login" on the sign-in page is optional.
 - Prices in the app can differ from your broker's. The badge next to the price says LIVE, DELAYED or SIMULATED.
 - Cloud sync keeps drawings, alerts, journal, signal history, trade plan and theme on your account.
+
+## The trader dashboard
+Open `/dashboard.html` (also linked from the Tools desk, Account tab).
+- **Your data:** replace `data/trades.xlsx` and push, or press **Upload Excel** on the page (nothing is sent anywhere).
+- **Columns** on the `Trades` sheet: Trader, Instrument, Side, Timeframe, Lots, EntryTime, EntryPrice, ExitTime, ExitPrice, Profit. Leave exit and profit empty for open trades. Names like Symbol, Pair or PnL also work.
+- **Optional `Traders` sheet:** Trader, LastLogin, Status (Online or Offline) feeds the "Traders online" figure.
+- **Public warning:** the page and the Excel file are public to anyone with the link. Use demo or anonymised data until sign-in protection is added.

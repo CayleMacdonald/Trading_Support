@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gold Diggers FX · Trader dashboard</title>
+<link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="dashboard/dashboard.css">
+<script>try{var t=localStorage.getItem('gdfx_dash_theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <img src="img/logo.png" alt="Gold Diggers FX" width="44" height="44">
+    <div><b>Gold Diggers FX</b><span>Trader dashboard</span></div>
+  </div>
+  <div class="actions">
+    <span id="src" class="chip" title="Where the numbers come from">Loading data…</span>
+    <button class="btn gold" id="upBtn" type="button">Upload Excel</button>
+    <input id="upFile" type="file" accept=".xlsx,.xls,.csv" hidden>
+    <a class="btn" href="data/trades.xlsx" download>Sample / template</a>
+    <a class="btn" href="index.html">Trading app</a>
+    <button class="btn" id="themeBtn" type="button" aria-label="Switch between light and dark">Theme</button>
+  </div>
+</header>
+
+<main>
+  <p id="warn" class="warn" hidden></p>
+
+  <section class="filters" aria-label="Filters">
+    <div class="seg" role="group" aria-label="Date range" id="presets">
+      <button type="button" data-p="7">7 days</button><button type="button" data-p="30">30 days</button><button type="button" data-p="90">90 days</button><button type="button" data-p="all" class="on">All time</button>
+    </div>
+    <label>From <input type="date" id="fFrom"></label>
+    <label>To <input type="date" id="fTo"></label>
+    <label>Trader <select id="fTrader"><option value="">All traders</option></select></label>
+    <label>Instrument <select id="fIns"><option value="">All instruments</option></select></label>
+    <label>Timeframe <select id="fTf"><option value="">All timeframes</option></select></label>
+    <label>Status <select id="fStatus"><option value="">All trades</option><option value="open">Open</option><option value="closed">Closed</option><option value="win">Winners</option><option value="loss">Losers</option></select></label>
+    <button class="btn" id="fReset" type="button">Reset</button>
+  </section>
+
+  <ul id="heads" class="heads" aria-label="Headlines"></ul>
+
+  <section class="kpis" aria-label="Key figures">
+    <div class="tile hero"><span class="lbl">Net profit</span><b id="kNet" class="hero-num">–</b><span id="kNetSub" class="sub"></span></div>
+    <div class="tile"><span class="lbl">Entries (trades opened)</span><b id="kTrades">–</b><span class="sub" id="kTradesSub"></span></div>
+    <div class="tile"><span class="lbl">Exits (trades closed)</span><b id="kExits">–</b><span class="sub" id="kExitsSub"></span></div>
+    <div class="tile"><span class="lbl">Open positions</span><b id="kOpen">–</b><span class="sub">still running</span></div>
+    <div class="tile"><span class="lbl">Win rate</span><b id="kWin">–</b><span class="sub" id="kWinSub"></span></div>
+    <div class="tile"><span class="lbl">Profit factor</span><b id="kPf">–</b><span class="sub">gross profit ÷ gross loss</span></div>
+    <div class="tile"><span class="lbl">Traders online</span><b id="kOnline">–</b><span class="sub" id="kOnlineSub"></span></div>
+    <div class="tile"><span class="lbl">Active traders</span><b id="kActive">–</b><span class="sub">with trades in this view</span></div>
+    <div class="tile"><span class="lbl">Average hold time</span><b id="kHold">–</b><span class="sub">closed trades</span></div>
+    <div class="tile"><span class="lbl">Best trade</span><b id="kBest" class="gain">–</b><span class="sub" id="kBestSub"></span></div>
+    <div class="tile"><span class="lbl">Worst trade</span><b id="kWorst" class="loss">–</b><span class="sub" id="kWorstSub"></span></div>
+    <div class="tile"><span class="lbl">Total lots traded</span><b id="kLots">–</b><span class="sub">all entries</span></div>
+  </section>
+
+  <section class="grid" aria-label="Charts">
+    <article class="card c7"><header><h2>Cumulative profit</h2><button class="tbtn" data-t="cum" type="button">Table</button></header><p class="note">Running total of closed trades, by the day each trade closed.</p><div class="viz" id="chCum"></div></article>
+    <article class="card c5"><header><h2>Entries and exits</h2><button class="tbtn" data-t="flow" type="button">Table</button></header><p class="note" id="flowNote">Trades opened and closed over time.</p><div class="legend" id="lgFlow"></div><div class="viz" id="chFlow"></div></article>
+
+    <article class="card c6"><header><h2>Net profit by trader</h2><button class="tbtn" data-t="trader" type="button">Table</button></header><p class="note">Ignores the Trader filter. Click a bar to focus that trader.</p><div class="viz" id="chTrader"></div></article>
+    <article class="card c6"><header><h2>Most traded instruments</h2><button class="tbtn" data-t="ins" type="button">Table</button></header><p class="note">Number of trades per instrument. Click a bar to filter.</p><div class="viz" id="chIns"></div></article>
+
+    <article class="card c4"><header><h2>Profit by instrument</h2><button class="tbtn" data-t="insP" type="button">Table</button></header><div class="viz" id="chInsP"></div></article>
+    <article class="card c4"><header><h2>Timeframes used</h2><button class="tbtn" data-t="tf" type="button">Table</button></header><p class="note">Trades per timeframe. Click a column to filter.</p><div class="viz" id="chTf"></div></article>
+    <article class="card c4"><header><h2>When trades are opened</h2><button class="tbtn" data-t="hour" type="button">Table</button></header><p class="note">By hour of the entry time, as written in the file.</p><div class="viz" id="chHour"></div></article>
+
+    <article class="card c6"><header><h2>Profit by weekday</h2><button class="tbtn" data-t="dow" type="button">Table</button></header><p class="note">Net profit by the weekday the trade was opened.</p><div class="viz" id="chDow"></div></article>
+    <article class="card c6"><header><h2>Direction and outcomes</h2></header>
+      <p class="note">Buy vs sell, and how closed trades ended.</p>
+      <div class="segs"><div><span class="lbl">Buy vs sell</span><div id="sgSide"></div></div><div><span class="lbl">Winners vs losers vs open</span><div id="sgOut"></div></div></div></article>
+  </section>
+
+  <section class="card wide" aria-label="Trader leaderboard">
+    <header><h2>Trader leaderboard</h2><span class="note inline">Click a row to focus that trader. Click a heading to sort.</span></header>
+    <div class="scroll"><table class="tbl" id="lb"></table></div>
+  </section>
+
+  <section class="card wide" aria-label="Trade log">
+    <header><h2>Trade log</h2>
+      <div class="logtools">
+        <input type="search" id="logQ" placeholder="Search trader, instrument or ID" aria-label="Search trades">
+        <select id="logSort" aria-label="Sort trades"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="best">Best profit</option><option value="worst">Worst profit</option></select>
+        <button class="btn" id="csvBtn" type="button">Export CSV</button>
+      </div>
+    </header>
+    <div class="scroll"><table class="tbl" id="log"></table></div>
+    <div class="pager"><button class="btn" id="pgPrev" type="button">Previous</button><span id="pgInfo"></span><button class="btn" id="pgNext" type="button">Next</button></div>
+  </section>
+
+  <footer class="foot">
+    <img src="img/logo.png" alt="" width="28" height="28">
+    <p>Gold Diggers FX trader dashboard. Figures come from the Excel file shown at the top. Profit is in USD. Times are shown as written in the file. Educational use only, not financial advice.
+    <br>This page is public: anyone with the link can see the data in <code>data/trades.xlsx</code>. Use demo or anonymised data until sign-in protection is added.</p>
+  </footer>
+</main>
+
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="dashboard/dashboard.js"></script>
+</body>
+</html>

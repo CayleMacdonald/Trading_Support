@@ -102,6 +102,27 @@ const seedCandles = pg => pg.evaluate(() => {
   await gate.evaluate(() => sessionStorage.setItem('sb-test', '1')); await gate.goto(base + '/index.html'); await gate.waitForTimeout(1800);
   ok(/index\.html/.test(gate.url()), 'a signed-in tab stays in the app', gate.url());
 
+
+  /* 8. trader dashboard */
+  const fsx = require('fs'), xlsxJs = fsx.readFileSync(require.resolve('xlsx/dist/xlsx.full.min.js'));
+  const dp = await br.newPage({ viewport: { width: 1360, height: 900 } }); const derr = [];
+  dp.on('pageerror', e => derr.push(e.message));
+  await dp.route('**/cdn.jsdelivr.net/npm/xlsx**', r => r.fulfill({ body: xlsxJs, contentType: 'application/javascript' }));
+  await dp.goto(base + '/dashboard.html'); await dp.waitForSelector('#lb tbody tr', { timeout: 8000 }); await dp.waitForTimeout(400);
+  const D = () => dp.evaluate(() => ({ n: kTrades.textContent, net: kNet.textContent, lb: document.querySelectorAll('#lb tbody tr').length, svg: document.querySelectorAll('.viz svg').length, log: document.querySelectorAll('#log tbody tr').length }));
+  let d0 = await D();
+  ok(d0.lb === 10 && d0.svg >= 7 && d0.log === 15 && /^[+−]\$/.test(d0.net), 'dashboard: loads data/trades.xlsx with 10 traders, charts and a trade log', JSON.stringify(d0));
+  await dp.selectOption('#fTrader', 'Thabo M.'); await dp.waitForTimeout(250);
+  const d1 = await D(); ok(d1.n !== d0.n && d1.lb === 10, 'dashboard: choosing a trader changes the figures but keeps the leaderboard', d1.n);
+  await dp.click('#fReset'); await dp.click('#presets [data-p="7"]'); await dp.waitForTimeout(250);
+  const d2 = await D(); ok(+d2.n.replace(/,/g, '') < +d0.n.replace(/,/g, ''), 'dashboard: the 7-day filter shows fewer trades', d2.n);
+  await dp.click('#fReset'); await dp.click('.tbtn[data-t="ins"]'); await dp.waitForTimeout(150);
+  ok(await dp.evaluate(() => !!document.querySelector('.tview table tbody tr')), 'dashboard: the Table button shows the chart as a table');
+  await dp.setInputFiles('#upFile', { name: 't.csv', mimeType: 'text/csv', buffer: Buffer.from('Trader,Instrument,Side,Timeframe,Lots,EntryTime,ExitTime,Profit\nAnna,EURUSD,Buy,H1,0.1,2026-01-05 10:00,2026-01-05 12:00,50\nAnna,XAU/USD,Sell,M15,0.2,2026-01-06 09:00,2026-01-06 09:30,-20\n') });
+  await dp.waitForTimeout(600); const d3 = await D();
+  ok(d3.n === '2' && d3.lb === 1 && /\$30\.00/.test(d3.net), 'dashboard: uploading your own file replaces the data', JSON.stringify(d3));
+  ok(!derr.length, 'dashboard: no script errors', derr.join('|'));
+
   await br.close(); server.close();
   console.log('\n' + pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
 })();

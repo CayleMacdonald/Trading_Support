@@ -1,5 +1,10 @@
 # Changelog
 
+## Trader dashboard
+- New `dashboard.html`: net profit, entries, exits, open trades, win rate, profit factor, online traders, best and worst trade, instruments, timeframes, hours, weekdays, leaderboard and trade log with CSV export.
+- Loads `data/trades.xlsx` (demo data, 10 traders) or any Excel/CSV file you upload. Light and dark themes, Table view for every chart.
+- Linked from the Tools desk, Account tab. Tests extended to 27 checks.
+
 ## Structure update
 - Logos moved from the page into `img/` (pages load faster, easier to replace).
 - Styles moved to `styles.css`; the one big script split into 11 labelled files in `js/`. No behaviour change.
